@@ -8,8 +8,18 @@
 #include <cstdlib>
 #include <string>
 
-// The current version of HepEVD
-#define HEP_EVD_VERSION "1.0.0"
+// The current version of HepEVD.
+// This is the single source of truth for the C++ library version: the
+// top-level CMakeLists.txt reads it from here.
+#define HEP_EVD_VERSION_MAJOR 0
+#define HEP_EVD_VERSION_MINOR 5
+#define HEP_EVD_VERSION_PATCH 2
+
+#define HEP_EVD_STRINGIFY_IMPL(x) #x
+#define HEP_EVD_STRINGIFY(x) HEP_EVD_STRINGIFY_IMPL(x)
+#define HEP_EVD_VERSION                                                                                                \
+    HEP_EVD_STRINGIFY(HEP_EVD_VERSION_MAJOR)                                                                           \
+    "." HEP_EVD_STRINGIFY(HEP_EVD_VERSION_MINOR) "." HEP_EVD_STRINGIFY(HEP_EVD_VERSION_PATCH)
 
 // What port to host the Web UI on?
 #ifndef HEP_EVD_PORT

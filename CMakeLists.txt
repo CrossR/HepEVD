@@ -10,8 +10,16 @@
 
 cmake_minimum_required(VERSION 3.14) # Required for FetchContent
 
+# Read the version from include/config.h, so it is only defined in one place.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/config.h" HEP_EVD_VERSION_LINES
+  REGEX "^#define HEP_EVD_VERSION_(MAJOR|MINOR|PATCH) [0-9]+$")
+foreach(HEP_EVD_VERSION_PART MAJOR MINOR PATCH)
+  string(REGEX MATCH "HEP_EVD_VERSION_${HEP_EVD_VERSION_PART} ([0-9]+)" _ "${HEP_EVD_VERSION_LINES}")
+  set(HEP_EVD_VERSION_${HEP_EVD_VERSION_PART} "${CMAKE_MATCH_1}")
+endforeach()
+
 project(HepEVD
-  VERSION 0.5.2
+  VERSION ${HEP_EVD_VERSION_MAJOR}.${HEP_EVD_VERSION_MINOR}.${HEP_EVD_VERSION_PATCH}
   LANGUAGES CXX
   DESCRIPTION "HepEVD - A C++ & Web-based Event Display for HEP Events"
 )
