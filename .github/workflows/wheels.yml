@@ -20,20 +20,16 @@ jobs:
               shell: bash
 
             - name: Build sdist
-              run: |
-                cd python_bindings
-                pipx run build --sdist
+              run: pipx run build --sdist
 
             - name: Check metadata
-              run: |
-                cd python_bindings
-                pipx run twine check dist/*
+              run: pipx run twine check dist/*
 
             - name: Upload Artifacts
               uses: actions/upload-artifact@v4
               with:
                   name: cibw-sdist
-                  path: python_bindings/dist/*.tar.gz
+                  path: dist/*.tar.gz
 
     build_wheels:
         name: Wheels on ${{ matrix.os }}
@@ -53,14 +49,10 @@ jobs:
 
             - name: CI Build Wheel
               uses: pypa/cibuildwheel@v2.19
-              with:
-                    package-dir: python_bindings
 
             - name: Verify clean
               shell: bash
-              run: |
-                    cd python_bindings
-                    git diff --exit-code
+              run: git diff --exit-code
 
             - uses: actions/upload-artifact@v4
               with:

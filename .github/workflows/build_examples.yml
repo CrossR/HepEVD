@@ -85,10 +85,9 @@ jobs:
         run: |
           python -m venv .venv
           source .venv/bin/activate
-          cd python_bindings
           pip install .
           pip install numpy
-          cd ../example
+          cd example
           python test_python_bindings.py
         env:
           HEP_EVD_NO_DISPLAY: 1

@@ -31,8 +31,8 @@ else()
     set (DEV_MODULE Development.Module)
 endif()
 
-# 3.8 is the minimum version for python, not the required version.
-find_package(Python 3.8
+# 3.9 is the minimum version for python (as for nanobind), not the required version.
+find_package(Python 3.9
     REQUIRED COMPONENTS Interpreter ${DEV_MODULE}
     OPTIONAL_COMPONENTS Development.SABIModule)
 

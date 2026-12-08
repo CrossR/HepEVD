@@ -24,10 +24,7 @@ git submodule update --init --recursive
 python -m venv .venv
 source .venv/bin/activate
 
-# Swap to the Python bindings directory.
-cd python_bindings/
-
-# Build and install the bindings...
+# Build and install the bindings, from the top of the repo...
 pip install .
 
 # Test them...
