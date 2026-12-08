@@ -221,6 +221,12 @@ export function drawParticles(
   }
 }
 
+// The track line width is in pixels, so keep the material's resolution in
+// step with the window. Registered once, rather than on every draw.
+window.addEventListener("resize", () => {
+  trackLineMaterial.resolution.set(window.innerWidth, window.innerHeight);
+});
+
 /**
  * Draws tracks on a given group element.
  *
@@ -229,11 +235,6 @@ export function drawParticles(
  */
 export function drawTracks(group, particles) {
   if (particles.length === 0) return;
-
-  // Handle window resize for line width
-  window.addEventListener("resize", () => {
-    trackLineMaterial.resolution.set(window.innerWidth, window.innerHeight);
-  });
 
   // First approach: create segments that can be combined
   const allPositions = [];
