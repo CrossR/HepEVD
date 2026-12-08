@@ -168,6 +168,18 @@ async function loadServerData() {
 }
 
 /**
+ * Get the URL for a state file. Each state can give its own full URL, but
+ * otherwise its file name is relative to the root URL.
+ *
+ * @param {Object} state - The state entry, from the info file.
+ * @param {string} rootUrl - The root URL for the state files.
+ * @returns {string} The URL for the state file.
+ */
+function getStateUrl(state, rootUrl) {
+  return state.url ? state.url : rootUrl + state.file_name;
+}
+
+/**
  * Updates the external data by fetching new data from the specified URL.
  *
  * @returns {Promise<Object>} An object containing the updated data, including hits, mcHits, markers, particles, and detectorGeometry.
@@ -175,9 +187,7 @@ async function loadServerData() {
 async function updateExternalData() {
   const newData =
     hepEVD_GLOBAL_STATE.state.states[hepEVD_GLOBAL_STATE.state.currentState];
-  const newDataUrl = newData.url
-    ? newData.url
-    : hepEVD_GLOBAL_STATE.state.rootUrl + newData.file_name;
+  const newDataUrl = getStateUrl(newData, hepEVD_GLOBAL_STATE.state.rootUrl);
   const newStateData = await getDataWithProgress(newDataUrl);
 
   return {
@@ -192,14 +202,17 @@ async function updateExternalData() {
   };
 }
 
-// Load data from a GitHub Gist URL.
+// Load data from an external URL, i.e. a GitHub Gist.
 async function loadExternalData(url) {
-  // Now, request the data from the supplied GitHub Gist URL.
-  // First, just check tha the URL is valid and is a raw URL, not a
-  // link to the GitHub page.
-  if (!url.includes("gist.githubusercontent.com")) {
-    console.error("Invalid URL for GitHub Gist");
-    return;
+  // Data can come from anywhere served over HTTPS (a Gist, a repo, etc.), or
+  // from this site itself.
+  const dataUrl = new URL(url, window.location.href);
+
+  if (
+    dataUrl.protocol !== "https:" &&
+    dataUrl.origin !== window.location.origin
+  ) {
+    throw new Error(`HepEVD: Data must be loaded over HTTPS, not ${url}`);
   }
 
   // Check if we've already loaded the data for this state.
@@ -209,7 +222,7 @@ async function loadExternalData(url) {
 
   // If not, looks like it is the first time we've loaded the data.
   // Pull down the JSON object from the URL.
-  const result = await getDataWithProgress(url);
+  const result = await getDataWithProgress(dataUrl.href);
 
   // Two possible formats for the data:
   // 1. A single JSON object with all the data.
@@ -228,12 +241,16 @@ async function loadExternalData(url) {
   const states = result.states;
   const numberOfStates = result.numberOfStates;
 
+  // State files are looked up relative to the root URL. If that isn't set,
+  // default to the folder holding the info file, so the files written by
+  // /writeOutAllStates can be uploaded together (i.e. to one Gist) as they are.
+  const rootUrl = result.root_url || new URL(".", dataUrl).href;
+
   // Get the last state.
   const lastState = states[numberOfStates - 1];
-  const lastStateUrl = lastState.url
-    ? lastState.url
-    : result.root_url + lastState.file_name;
-  const lastStateData = await getDataWithProgress(lastStateUrl);
+  const lastStateData = await getDataWithProgress(
+    getStateUrl(lastState, rootUrl),
+  );
 
   hepEVD_GLOBAL_STATE.state = {
     numberOfStates: numberOfStates,
@@ -241,7 +258,7 @@ async function loadExternalData(url) {
     states: states,
     detectorGeometry: result.detectorGeometry,
     config: result.config,
-    rootUrl: result.root_url,
+    rootUrl: rootUrl,
   };
 
   // Set any citations, if they exist.
@@ -259,7 +276,7 @@ async function loadExternalData(url) {
     detectorGeometry: result.detectorGeometry,
     stateInfo: getStateInfo(lastStateData),
     config: result.config || {},
-    rootUrl: result.root_url,
+    rootUrl: rootUrl,
   };
 }
 
