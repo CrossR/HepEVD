@@ -48,6 +48,7 @@ class Particle {
     unsigned int getNHits() const { return this->m_hits.size(); }
     std::string getLabel() const { return this->m_label; }
     std::string getID() const { return this->m_id; }
+    void setLabel(const std::string &label) { this->m_label = label; }
 
     Hits &getHits() { return this->m_hits; }
     const Hits &getHits() const { return this->m_hits; }
@@ -65,9 +66,11 @@ class Particle {
     Markers getVertices() const { return this->m_vertices; }
 
     void setParentID(const std::string parentID) { this->m_parentID = parentID; }
+    std::string getParentID() const { return this->m_parentID; }
 
     void setChildIDs(const std::vector<std::string> &childIDs) { this->m_childIDs = childIDs; }
     void addChild(const std::string childID) { this->m_childIDs.push_back(childID); }
+    const std::vector<std::string> &getChildIDs() const { return this->m_childIDs; }
 
     void setPrimary(bool primary) { this->m_primary = primary; }
     bool getPrimary() const { return this->m_primary; }

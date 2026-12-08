@@ -39,6 +39,7 @@ class Marker {
     void setLabel(const std::string label) { this->m_label = label; }
     std::string getColour() const { return this->m_colour; }
     std::string getLabel() const { return this->m_label; }
+    const Position &getPosition() const { return this->m_position; }
 
   protected:
     Position m_position;
@@ -116,6 +117,8 @@ class Line : public Marker {
         this->m_end.setHitType(hitType);
     }
 
+    const Position &getEnd() const { return this->m_end; }
+
     // to_json and from_json for Line.
     friend void to_json(json &j, const Line &line) {
         j["markerType"] = LINE;
@@ -145,6 +148,9 @@ class Ring : public Marker {
     Ring() {}
     Ring(const PosArray &center, const double inner, const double outer)
         : Marker(center), m_inner(inner), m_outer(outer) {}
+
+    double getInner() const { return this->m_inner; }
+    double getOuter() const { return this->m_outer; }
 
     // to_json and from_json for Ring.
     friend void to_json(json &j, const Ring &ring) {
