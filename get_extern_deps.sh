@@ -32,17 +32,18 @@ JS_LIB_NAMES=(
 )
 JS_PATH="web/vendor"
 
-# Three.js is fairly large (about 350 MB).
+# Three.js is fairly large (about 20 MB).
 # So, two options: Dynamically load it from a CDN, or download it.
 # Basically trading a slight delay for a large file size.
 THREEJS_VERSION="187"
-THREEJS_URL="https://github.com/mrdoob/three.js/archive/refs/tags/r${THREEJS_VERSION}.tar.gz"
+# The npm package is far smaller than the full repo, but has everything needed.
+THREEJS_URL="https://registry.npmjs.org/three/-/three-0.${THREEJS_VERSION}.0.tgz"
 DOWNLOAD_THREEJS=false
 PATCH_THREEJS=false
 
 # Define the local and CDN paths for the three.js module and addons.
 # That way, we can swap between the two easily.
-# The three.js repo only has the unminified build (since r186).
+# Only the unminified build is shipped (since r186).
 THREEJS_MODULE_LOCAL="./vendor/threejs/build/three.module.js"
 THREEJS_ADDONS_LOCAL="./vendor/threejs/examples/jsm/"
 
@@ -87,7 +88,7 @@ OPTIONS
 
     -T
         Download a local copy of Three.js, rather than using a CDN.
-        This is a ~350 MB download, but you'll have a local copy of the library,
+        This is a ~20 MB download, but you'll have a local copy of the library,
         making development easier, and saving a bit of time on every page load.
 
     -r
