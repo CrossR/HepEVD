@@ -211,11 +211,18 @@ inline static void from_json(const json &j, Volumes &vols) {
         VolumeType type = vol.at("volumeType").get<VolumeType>();
 
         switch (type) {
-        case BOX: {
-            BoxVolume boxVolume(vol);
-            vols.push_back(boxVolume);
+        case BOX:
+            vols.emplace_back(std::in_place_type<BoxVolume>, vol.get<BoxVolume>());
             break;
-        }
+        case CYLINDER:
+            vols.emplace_back(std::in_place_type<CylinderVolume>, vol.get<CylinderVolume>());
+            break;
+        case TRAPEZOID:
+            vols.emplace_back(std::in_place_type<TrapezoidVolume>, vol.get<TrapezoidVolume>());
+            break;
+        case RECTANGLE2D:
+            vols.emplace_back(std::in_place_type<Rectangle2DVolume>, vol.get<Rectangle2DVolume>());
+            break;
         default:
             throw std::invalid_argument("Unknown volume type given!");
         }
