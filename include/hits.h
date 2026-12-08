@@ -176,14 +176,13 @@ class MCHit : public Hit {
         this->addProperties({{{"PDG", PropertyType::NUMERIC}, pdgCode}});
     }
 
-    void setPDG(const double pdgCode) { this->addProperties({{{"PDG", PropertyType::NUMERIC}, pdgCode}}); }
-    double getPDG() const {
-        auto key = std::make_tuple("PDG", PropertyType::NUMERIC);
-        if (this->m_properties.count(key) == 0) {
-            return 0.0;
-        }
-        return this->m_properties.at(key);
-    }
+    // Overwrites any existing PDG code (addProperties would keep the old one).
+    void setPDG(const double pdgCode) { this->m_properties[pdgKey()] = pdgCode; }
+    bool hasPDG() const { return this->m_properties.count(pdgKey()) > 0; }
+    double getPDG() const { return this->hasPDG() ? this->m_properties.at(pdgKey()) : 0.0; }
+
+  private:
+    static HitProperties::key_type pdgKey() { return {"PDG", PropertyType::NUMERIC}; }
 };
 using MCHits = std::vector<MCHit>;
 
@@ -196,11 +195,15 @@ inline static void to_json(json &j, const MCHits &hits) {
 
     for (const auto &hit : hits) {
 
-        // Skip hits without a PDG code.
-        // This is because technically you can initialize an MCHit without a PDG code.
-        // But, if you don't have a PDG code, you're not really an MCHit.
-        if (hit.getPDG() == 0.0)
+        // An MCHit can be constructed without a PDG code, but the web UI
+        // expects every MC hit to have one. Rather than dropping those hits,
+        // give them a PDG of 0, which is rendered as an unknown particle.
+        if (!hit.hasPDG()) {
+            MCHit hitWithPDG(hit);
+            hitWithPDG.setPDG(0.0);
+            j.push_back(hitWithPDG);
             continue;
+        }
 
         j.push_back(hit);
     }

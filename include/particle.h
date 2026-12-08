@@ -107,12 +107,13 @@ class Particle {
         writer.Bool(m_primary);
 
         writer.Key("interactionType");
-        writer.String(enumToString(m_interactionType).c_str(),
-                      static_cast<rapidjson::SizeType>(enumToString(m_interactionType).length()));
+        const std::string &interactionTypeString = enumToString(m_interactionType);
+        writer.String(interactionTypeString.c_str(),
+                      static_cast<rapidjson::SizeType>(interactionTypeString.length()));
 
         writer.Key("renderType");
-        writer.String(enumToString(m_renderType).c_str(),
-                      static_cast<rapidjson::SizeType>(enumToString(m_renderType).length()));
+        const std::string &renderTypeString = enumToString(m_renderType);
+        writer.String(renderTypeString.c_str(), static_cast<rapidjson::SizeType>(renderTypeString.length()));
 
         writer.Key("parentID");
         writer.String(m_parentID.c_str(), static_cast<rapidjson::SizeType>(m_parentID.length()));
