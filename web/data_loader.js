@@ -65,6 +65,13 @@ export function isRunningOnGitHubPages() {
 async function getDataWithProgress(url) {
   const response = await fetch(url);
 
+  if (!response.ok) {
+    const message = await response.text();
+    throw new Error(
+      `HepEVD: Failed to load ${url} (${response.status}): ${message}`,
+    );
+  }
+
   const reader = response.body.getReader();
   const contentLength = +response.headers.get("Content-Length");
   const loadingBar = document.getElementById("loading_bar_data");
