@@ -109,11 +109,38 @@ async function getDataWithProgress(url) {
     position += chunk.length;
   }
 
+  // Published state files may be compressed (see tools/publish_gist.py).
+  if (url.endsWith(COMPRESSED_SUFFIX))
+    chunksAll = await decompressFile(chunksAll);
+
   let result = new TextDecoder("utf-8").decode(chunksAll);
 
   if (contentLength && contentLength > 250) loadingBar.style.display = "none";
 
   return JSON.parse(result);
+}
+
+// Compressed files are gzipped, then base64 encoded, as Gists only take text.
+const COMPRESSED_SUFFIX = ".gz.b64";
+
+/**
+ * Decompress a gzipped, then base64 encoded, file.
+ *
+ * @param {Uint8Array} bytes - The file contents.
+ * @returns {Promise<Uint8Array>} The decompressed contents.
+ */
+async function decompressFile(bytes) {
+  const base64 = new TextDecoder().decode(bytes).trim();
+
+  // Use the fast built-in decoder where the browser has one.
+  const gzipped = Uint8Array.fromBase64
+    ? Uint8Array.fromBase64(base64)
+    : Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
+  const stream = new Blob([gzipped])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /**
