@@ -106,8 +106,9 @@ $ python tools/publish_gist.py --desc "My event"
 ```
 
 This writes out every state, uploads them to a new Gist, and prints a link to
-view them. Pass `--port` if the server is not on `HEP_EVD_PORT`, or `--dry-run`
-to just see what would be uploaded.
+view them. The state files are compressed first (a few times smaller), which
+`--no-compress` turns off. Pass `--port` if the server is not on
+`HEP_EVD_PORT`, or `--dry-run` to just see what would be uploaded.
 
 To do it by hand, visit `/writeOutAllStates` on the server, upload every file it
 writes (`eventDisplayInfo.json` and the state files) to one Gist, and open
