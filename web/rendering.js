@@ -198,9 +198,16 @@ export function onWindowResize(state, renderer) {
  * @return {HTMLImageElement} description of return value
  */
 export function renderImage(image) {
-  const dataValues = [...new Set(image.data.flat())];
-  const maxValue = Math.max(...dataValues);
-  const minValue = Math.min(...dataValues);
+  // Loop rather than spreading into Math.min / max, which throws once there
+  // are too many values (i.e. large images).
+  let minValue = Infinity;
+  let maxValue = -Infinity;
+  image.data.forEach((row) =>
+    row.forEach((value) => {
+      if (value < minValue) minValue = value;
+      if (value > maxValue) maxValue = value;
+    }),
+  );
 
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
