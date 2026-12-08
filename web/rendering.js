@@ -165,7 +165,6 @@ export function animate(renderer, states, stats) {
     state.scene.matrixAutoUpdate = false;
     state.scene.autoUpdate = false;
     draw2DScaleBar(state);
-    console.log(`There was ${renderer.info.render.calls} render calls...`);
   });
   stats.update();
 }
