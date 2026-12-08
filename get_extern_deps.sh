@@ -42,7 +42,8 @@ PATCH_THREEJS=false
 
 # Define the local and CDN paths for the three.js module and addons.
 # That way, we can swap between the two easily.
-THREEJS_MODULE_LOCAL="./vendor/threejs/build/three.module.min.js"
+# The three.js repo only has the unminified build (since r186).
+THREEJS_MODULE_LOCAL="./vendor/threejs/build/three.module.js"
 THREEJS_ADDONS_LOCAL="./vendor/threejs/examples/jsm/"
 
 THREEJS_MODULE_CDN="https://cdn.jsdelivr.net/npm/three@0.${THREEJS_VERSION}.0/build/three.module.min.js"
