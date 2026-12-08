@@ -51,13 +51,6 @@ jobs:
             - name: Get external dependencies
               run: ./get_extern_deps.sh
 
-            - uses: actions/setup-python@v5
-              with:
-                python-version: 3.8
-              if: runner.os == 'macOS' && runner.arch == 'ARM64'
-              env:
-                PIP_DISABLE_PIP_VERSION_CHECK: 1
-
             - name: CI Build Wheel
               uses: pypa/cibuildwheel@v2.19
               with:

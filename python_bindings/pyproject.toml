@@ -7,7 +7,7 @@ name = "HepEVD"
 dynamic = ["version"]
 description = "Event Display for Particle Physics Data"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 license = "MIT"
 authors = [
     {name = "Ryan Cross", email = "ryan.cross@warwick.ac.uk"},
