@@ -539,7 +539,11 @@ export class RenderState {
 
     enableInteractionTypeToggle(
       this.hitDim,
-      this.particleData.particles,
+      new Set(
+        this.particleData.particles.map((particle) =>
+          this.particleData.getInteractionType(particle),
+        ),
+      ),
       (interactionType) => this.onInteractionTypeChange(interactionType),
     );
 

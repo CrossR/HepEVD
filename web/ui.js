@@ -189,25 +189,19 @@ export function enableMCToggle(hitType, mcHits, onClick) {
 
 /**
  * Enables a toggle button for different particle interaction types.
- * If there are no particles, the function does nothing.
+ * If there are fewer than two interaction types, the function does nothing.
  *
  * @param {string} hitType - The hit type for which to enable the particle toggle button.
- * @param {Array} particles - An array of particle objects.
+ * @param {Set} interactionTypes - The interaction types to show.
  * @param {function} onClick - The function to be called when the particle toggle button is clicked.
  */
-export function enableInteractionTypeToggle(hitType, particles, onClick) {
+export function enableInteractionTypeToggle(
+  hitType,
+  interactionTypes,
+  onClick,
+) {
   const classDiv = document.getElementById(`particles_${hitType}`);
   classDiv.innerHTML = "";
-
-  if (particles.length === 0) {
-    classDiv.style.visibility = "hidden";
-    return;
-  }
-
-  const interactionTypes = new Set();
-  particles.forEach((particle) => {
-    interactionTypes.add(particle.interactionType);
-  });
 
   if (interactionTypes.size < 2) {
     classDiv.style.visibility = "hidden";

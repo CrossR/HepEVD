@@ -97,6 +97,18 @@ export class ParticleDataState {
   }
 
   /**
+   * Get the interaction type for the given particle. This comes from its
+   * top level parent, so child particles are grouped with their parent, even
+   * if they were given a different type.
+   * @param {Object} particle - The particle object to get the type of.
+   *
+   * @returns {string} - The interaction type.
+   */
+  getInteractionType(particle) {
+    return this.getParent(particle).interactionType;
+  }
+
+  /**
    * Toggles the interaction type.
    *
    * @param {string} type - The interaction type to toggle.
@@ -185,7 +197,7 @@ export class ParticleDataState {
   checkParticleIsValid(particle) {
     if (
       this.activeInteractionTypes.size > 0 &&
-      !this.activeInteractionTypes.has(particle.interactionType)
+      !this.activeInteractionTypes.has(this.getInteractionType(particle))
     )
       return false;
 
