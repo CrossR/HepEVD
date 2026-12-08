@@ -5,6 +5,16 @@
     <title>HepEVD</title>
     <!-- <link rel="shortcut icon" href="favicon.ico"> -->
 
+    <!-- The import map must come before any module script. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+        }
+      }
+    </script>
+
     <!-- Instantly start the app, to start loading the data -->
     <script async type="module" src="hep_evd.js"></script>
 
@@ -42,15 +52,6 @@
       property="twitter:image"
       content="https://github.com/CrossR/hep_evd/assets/10038688/badd2e8d-9a88-492f-8f1e-b41094af7e72"
     />
-
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
-        }
-      }
-    </script>
 
     <!-- Local, vendored files are used here partially for speed, and partially to make the environment the same across
     both the local and hosted versions of the app. This is a bit of a pain to maintain, but it's worth it for the
