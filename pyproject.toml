@@ -54,11 +54,6 @@ result = "{major}.{minor}.{patch}"
 [tool.cibuildwheel]
 build-verbosity = 1
 
-[tool.cibuildwheel.linux]
-# Keep the older image for x86_64, so the wheels still work on SL7 / CentOS 7
-# (glibc 2.17). Other architectures use the newer default.
-manylinux-x86_64-image = "manylinux2014"
-
 [tool.cibuildwheel.macos]
 # Build for Intel Macs too, not just the (Apple Silicon) runner itself.
 archs = ["x86_64", "arm64"]
