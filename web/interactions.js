@@ -105,8 +105,9 @@ export function highlightParticleOnMouseMove(
 
     if (!intersectObject) return;
 
-    const hitNum = intersectObject.instanceId;
-    const activeHit = state.particleData.activelyDrawnHits[hitNum];
+    // Each hit mesh stores its own hits, indexed by instance ID.
+    const activeHit =
+      intersectObject.object.userData.hits?.[intersectObject.instanceId];
     if (!activeHit) return;
 
     const activeParticleId = state.particleData.hitToParticleMap.get(

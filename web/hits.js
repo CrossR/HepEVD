@@ -63,24 +63,23 @@ export function drawHits(
   }
 
   // Group the hits based on their hit width, then we can draw them.
-  const groupedHits = hits.reduce((acc, hit) => {
-    const width = hit.width ?? { x: 1, y: 1, z: 1 };
+  // The colours are grouped alongside, so each hit keeps its own colour.
+  const groupedHits = new Map();
+  const round = (num) => Math.round(num * 10) / 10;
 
-    // Round to 1 decimal place.
-    const round = (num) => Math.round(num * 10) / 10;
+  hits.forEach((hit, index) => {
+    const width = hit.width ?? { x: 1, y: 1, z: 1 };
     const key = `${round(width.x)},${round(width.y)},${round(width.z)}`;
 
-    if (!acc[key]) {
-      acc[key] = [hit];
-    } else {
-      acc[key].push(hit);
-    }
+    if (!groupedHits.has(key)) groupedHits.set(key, { hits: [], colours: [] });
 
-    return acc;
-  }, {});
+    const hitGroup = groupedHits.get(key);
+    hitGroup.hits.push(hit);
+    hitGroup.colours.push(hitColours[index]);
+  });
 
   // Start building the mesh.
-  const renderHits = (hits) => {
+  const renderHits = (hits, colours) => {
     const hitSize = hitConfig.hitSize;
     const hitWidth = hits[0].width ?? { x: 0, y: 0, z: 0 };
     const hitGeometry = new THREE.BoxGeometry(
@@ -88,7 +87,6 @@ export function drawHits(
       Math.max(hitWidth.y, hitSize),
       Math.max(hitWidth.z, hitSize),
     );
-    const dummyObject = new THREE.Object3D();
     const hitMaterial = hitConfig.materialHit ?? materialHit;
     const hitMesh = new THREE.InstancedMesh(
       hitGeometry,
@@ -108,9 +106,9 @@ export function drawHits(
       if (hit.colour !== undefined && hit.colour !== "") {
         hitColour.set(hit.colour);
       } else if (usingColour && usingLut) {
-        hitColour.copy(colourLut.getColor(hitColours[index]));
+        hitColour.copy(colourLut.getColor(colours[index]));
       } else if (usingColour && !usingLut) {
-        hitColour.set(hitColours[index]);
+        hitColour.set(colours[index]);
       } else {
         hitColour.set(0x808080);
       }
@@ -123,12 +121,15 @@ export function drawHits(
     hitMesh.matrixAutoUpdate = false;
     hitMesh.renderOrder = hitConfig.renderOrder ?? 0;
 
+    // Store the hits, so an instance ID can be mapped back to its hit.
+    hitMesh.userData.hits = hits;
+
     group.add(hitMesh);
   };
 
   // Finally, go over the grouped hits and draw them.
-  Object.keys(groupedHits).forEach((key) => {
-    renderHits(groupedHits[key]);
+  groupedHits.forEach((hitGroup) => {
+    renderHits(hitGroup.hits, hitGroup.colours);
   });
 }
 
@@ -162,7 +163,6 @@ export function drawParticles(
   const hits = activeParticles.map((particle) => {
     return particle.hits;
   });
-  particleDataState.activelyDrawnHits = hits.flat();
 
   let lutToUse = getCategoricalLutConf();
   const filteredActiveHitProps = Array.from(activeHitProps).filter(

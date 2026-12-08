@@ -36,7 +36,6 @@ export class ParticleDataState {
       this.childToParentMap.set(particle.id, currentParticle.id);
     });
 
-    this.activelyDrawnHits = [];
     this.active = true;
   }
 
