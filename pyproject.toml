@@ -53,9 +53,15 @@ result = "{major}.{minor}.{patch}"
 
 [tool.cibuildwheel]
 build-verbosity = 1
-# Skip PyPy, and 32-bit Linux (which also can't reach PyPI from its build
-# container on current CI runners).
-skip = "pp* *_i686"
+
+[tool.cibuildwheel.linux]
+# Keep the older image for x86_64, so the wheels still work on SL7 / CentOS 7
+# (glibc 2.17). Other architectures use the newer default.
+manylinux-x86_64-image = "manylinux2014"
+
+[tool.cibuildwheel.macos]
+# Build for Intel Macs too, not just the (Apple Silicon) runner itself.
+archs = ["x86_64", "arm64"]
 
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "11.00"
