@@ -8,7 +8,6 @@
 #ifndef HEP_EVD_H
 #define HEP_EVD_H
 
-
 // Include everything...
 #include "include/config.h"
 #include "include/geometry.h"

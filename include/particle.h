@@ -111,8 +111,7 @@ class Particle {
 
         writer.Key("interactionType");
         const std::string &interactionTypeString = enumToString(m_interactionType);
-        writer.String(interactionTypeString.c_str(),
-                      static_cast<rapidjson::SizeType>(interactionTypeString.length()));
+        writer.String(interactionTypeString.c_str(), static_cast<rapidjson::SizeType>(interactionTypeString.length()));
 
         writer.Key("renderType");
         const std::string &renderTypeString = enumToString(m_renderType);
