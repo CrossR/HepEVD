@@ -283,15 +283,38 @@ async function loadExternalData(url) {
   return toEventData(lastStateData, result.detectorGeometry, result.config);
 }
 
+/**
+ * Get the URL of the info file in a Gist. That is always at the same place,
+ * for the latest version of the Gist, so no GitHub API calls are needed.
+ *
+ * @param {string} gist - The Gist, as "<user>/<id>".
+ * @returns {string} The raw URL of the Gist's eventDisplayInfo.json.
+ */
+function getGistInfoUrl(gist) {
+  const match = gist.trim().match(/^([\w-]+)\/([0-9a-f]+)$/i);
+
+  if (!match)
+    throw new Error(`HepEVD: Expected a Gist as <user>/<id>, not ${gist}`);
+
+  return `https://gist.githubusercontent.com/${match[1]}/${match[2]}/raw/eventDisplayInfo.json`;
+}
+
 // Top-level function to load data from the server or from a GitHub Gist URL.
 export async function getData() {
   if (isRunningOnGitHubPages()) {
     // If there is a query string, then load the data from the URL in the query string.
     const urlParams = new URLSearchParams(window.location.search);
-    const gistUrl = urlParams.get("data");
+    const dataUrl = urlParams.get("data");
 
-    if (gistUrl !== null) {
-      return loadExternalData(gistUrl);
+    if (dataUrl !== null) {
+      return loadExternalData(dataUrl);
+    }
+
+    // A Gist, given as "<user>/<id>" (see tools/publish_gist.py).
+    const gist = urlParams.get("gist");
+
+    if (gist !== null) {
+      return loadExternalData(getGistInfoUrl(gist));
     }
 
     return loadExternalData(
