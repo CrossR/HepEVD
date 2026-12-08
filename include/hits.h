@@ -195,6 +195,18 @@ class MCHit : public Hit {
         to_json(j, static_cast<const Hit &>(hitWithPDG));
     }
 
+    // Same again, for the faster RapidJSON serialisation.
+    template <typename WriterType> void writeJson(WriterType &writer) const {
+        if (this->hasPDG()) {
+            Hit::writeJson(writer);
+            return;
+        }
+
+        MCHit hitWithPDG(*this);
+        hitWithPDG.setPDG(0.0);
+        hitWithPDG.Hit::writeJson(writer);
+    }
+
   private:
     static HitProperties::key_type pdgKey() { return {"PDG", PropertyType::NUMERIC}; }
 };
