@@ -34,7 +34,9 @@ result = "{major}.{minor}.{patch}"
 
 [tool.cibuildwheel]
 build-verbosity = 1
-skip = "pp*"
+# Skip PyPy, and 32-bit Linux (which also can't reach PyPI from its build
+# container on current CI runners).
+skip = "pp* *_i686"
 
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "11.00"
