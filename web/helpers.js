@@ -128,16 +128,20 @@ export function getHitTypes(particles, hits) {
  */
 export function getMCColouring(mcHits) {
   let mcHitColours = [];
+  const unknownPdgs = new Set();
 
   mcHits.forEach((hit) => {
     const mcPdg = hit.properties.find((prop) => prop[0][0] === "PDG")[1];
     if (Object.hasOwn(PDG_TO_COLOUR, mcPdg)) {
       mcHitColours.push(PDG_TO_COLOUR[mcPdg]);
     } else {
-      console.log(`Found unknown PDG code: ${mcPdg}`);
+      unknownPdgs.add(mcPdg);
       mcHitColours.push("#000000");
     }
   });
+
+  // Warn once per code, rather than once per hit.
+  unknownPdgs.forEach((pdg) => console.warn(`Found unknown PDG code: ${pdg}`));
 
   return mcHitColours;
 }

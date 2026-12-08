@@ -169,8 +169,6 @@ export function createParticleMenu(hitDim, particlesMap, onClick) {
 
   const tooManyParticles = particles.length > PARTICLE_CONFIG.menu.maxToShow;
 
-  console.log(tooManyParticles, particles.length);
-
   if (tooManyParticles) {
     const numParticles = particles.length;
     particles = particles.slice(0, PARTICLE_CONFIG.menu.maxToShow);
