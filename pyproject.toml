@@ -1,12 +1,13 @@
 [build-system]
-requires = ["scikit-build-core >=0.10", "nanobind >=2.13.0", "typing-extensions>=3.10.0"]
+# nanobind itself comes from the git submodule in python_bindings/third_party.
+requires = ["scikit-build-core >=0.10", "typing-extensions>=3.10.0"]
 build-backend = "scikit_build_core.build"
 
 [project]
 name = "HepEVD"
 dynamic = ["version"]
 description = "Event Display for Particle Physics Data"
-readme = "README.md"
+readme = "python_bindings/README.md"
 requires-python = ">=3.9"
 license = "MIT"
 authors = [
@@ -16,15 +17,33 @@ authors = [
 [project.urls]
 homepage = "https://github.com/CrossR/HepEVD"
 
+# This lives at the top of the repo, rather than in python_bindings/, so the
+# SDist includes the C++ headers and the web folder the bindings build from.
 [tool.scikit-build]
 minimum-version = "0.4"
-build-dir = "build/{wheel_tag}"
+cmake.source-dir = "python_bindings"
+build-dir = "python_bindings/build/{wheel_tag}"
+
+# The downloaded dependencies are git ignored, but needed to build.
+sdist.include = ["include/extern", "web/vendor"]
+sdist.exclude = [
+    ".github",
+    "example",
+    "integrations",
+    "tools",
+    "web/vendor/threejs",
+    "python_bindings/build",
+    "python_bindings/data",
+    "python_bindings/.cache",
+    "python_bindings/third_party/nanobind/docs",
+    "python_bindings/third_party/nanobind/tests",
+]
 
 # The version lives in include/config.h (also read by the top-level CMake), so
 # it is only defined in one place.
 [tool.scikit-build.metadata.version]
 provider = "scikit_build_core.metadata.regex"
-input = "../include/config.h"
+input = "include/config.h"
 regex = '''(?sx)
     \#define\s+HEP_EVD_VERSION_MAJOR\s+(?P<major>\d+) .*?
     \#define\s+HEP_EVD_VERSION_MINOR\s+(?P<minor>\d+) .*?
@@ -34,7 +53,9 @@ result = "{major}.{minor}.{patch}"
 
 [tool.cibuildwheel]
 build-verbosity = 1
-skip = "pp*"
+
+[tool.cibuildwheel.macos]
+archs = ["arm64"]
 
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "11.00"
