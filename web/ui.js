@@ -524,6 +524,36 @@ export function fixThemeButton() {
 }
 
 /**
+ * Show a modal, running onConfirm if the confirm button is clicked.
+ *
+ * Every way of closing the modal (the confirm button, the close button, the
+ * backdrop or Escape) fires its "close" event, so clean up there. That way no
+ * listeners are left behind to fire the next time the modal is opened.
+ *
+ * @param {HTMLDialogElement} modal - The modal to show.
+ * @param {HTMLElement} confirmButton - The button that confirms the action.
+ * @param {Function} onConfirm - Run when the confirm button is clicked.
+ * @param {Function} onClose - Run when the modal closes, for any reason.
+ */
+function showModal(modal, confirmButton, onConfirm, onClose) {
+  const controller = new AbortController();
+
+  confirmButton.addEventListener("click", onConfirm, {
+    signal: controller.signal,
+  });
+  modal.addEventListener(
+    "close",
+    () => {
+      controller.abort();
+      onClose();
+    },
+    { signal: controller.signal },
+  );
+
+  modal.showModal();
+}
+
+/**
  * Save the current state of the event display to local storage.
  *
  * @param {Map} states - The states to save.
@@ -533,14 +563,9 @@ export function saveState(states) {
   const inputModal = document.getElementById("input_modal");
   const inputSave = document.getElementById("input_modal_save");
   const inputText = document.getElementById("input_modal_input");
-  const inputBackdrop = document.getElementById("input_backdrop");
-  const inputClose = document.getElementById("input_close");
 
   inputText.placeholder = "Enter a name for this state";
 
-  inputModal.showModal();
-
-  let closed = false;
   const cleanUp = () => {
     inputText.placeholder = "";
     inputText.value = "";
@@ -584,27 +609,7 @@ export function saveState(states) {
     store.setItem("saveStates", JSON.stringify(saveStates));
   };
 
-  [inputBackdrop, inputClose].forEach((elem) =>
-    elem.addEventListener(
-      "click",
-      () => {
-        closed = true;
-        cleanUp();
-      },
-      { once: true },
-    ),
-  );
-
-  inputSave.addEventListener(
-    "click",
-    () => {
-      if (closed) return;
-
-      doSave();
-      cleanUp();
-    },
-    { once: true },
-  );
+  showModal(inputModal, inputSave, doSave, cleanUp);
 }
 
 /**
@@ -621,8 +626,6 @@ export function loadState(renderStates) {
   const selectModal = document.getElementById("select_modal");
   const selectButton = document.getElementById("select_modal_choose");
   const selectDropdown = document.getElementById("select_modal_options");
-  const selectBackdrop = document.getElementById("select_backdrop");
-  const selectClose = document.getElementById("select_close");
 
   // Parse out the saved states and then filter to ones for the current view.
   // If there isn't any, return with no action.
@@ -636,7 +639,7 @@ export function loadState(renderStates) {
     (state) => state.hitDim === visibleState.hitDim,
   );
 
-  if (validSaveStates === null) return;
+  if (validSaveStates.length === 0) return;
 
   // Since there are valid states, add them to the dropdown list.
   validSaveStates.forEach((state) => {
@@ -644,9 +647,6 @@ export function loadState(renderStates) {
     option.text = state.name;
     selectDropdown.add(option);
   });
-
-  // Finally show the modal.
-  selectModal.showModal();
 
   const cleanUp = () => {
     selectDropdown.innerHTML = "";
@@ -665,28 +665,14 @@ export function loadState(renderStates) {
     visibleState.camera.updateProjectionMatrix();
     visibleState.controls.update();
   };
-  let closed = false;
-
-  [selectBackdrop, selectClose].forEach((elem) =>
-    selectBackdrop.addEventListener(
-      "click",
-      () => {
-        closed = true;
-        cleanUp();
-      },
-      { once: true },
-    ),
-  );
-
-  selectButton.addEventListener(
-    "click",
+  showModal(
+    selectModal,
+    selectButton,
     () => {
-      if (closed) return;
       doLoad();
-      cleanUp();
       visibleState.triggerEvent("change");
     },
-    { once: true },
+    cleanUp,
   );
 }
 
@@ -702,8 +688,6 @@ export function pickColourscheme(states) {
   const selectModal = document.getElementById("select_modal");
   const selectButton = document.getElementById("select_modal_choose");
   const categoricalSelect = document.getElementById("select_modal_options");
-  const selectBackdrop = document.getElementById("select_backdrop");
-  const selectClose = document.getElementById("select_close");
 
   // First, we need to duplicate the select, since we need two, one
   // for categorical and one for continuous.
@@ -731,9 +715,6 @@ export function pickColourscheme(states) {
       continuousSelect.add(option.cloneNode(true));
     },
   );
-
-  // Finally show the modal.
-  selectModal.showModal();
 
   const cleanUp = () => {
     categoricalSelect.innerHTML = "";
@@ -769,29 +750,14 @@ export function pickColourscheme(states) {
       store.setItem("continuousColourMap", result);
     }
   };
-  let closed = false;
-
-  [selectBackdrop, selectClose].forEach((elem) =>
-    elem.addEventListener(
-      "click",
-      () => {
-        closed = true;
-        cleanUp();
-      },
-      { once: true },
-    ),
-  );
-
-  selectButton.addEventListener(
-    "click",
+  showModal(
+    selectModal,
+    selectButton,
     () => {
-      if (closed) return;
       doSave();
-      cleanUp();
-
       visibleState.triggerEvent("fullUpdate");
     },
-    { once: true },
+    cleanUp,
   );
 }
 
