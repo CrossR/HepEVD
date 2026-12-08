@@ -441,8 +441,9 @@ export async function quitEvd(renderStates) {
     response.json(),
   );
 
-  // Actually perform the quit, now that the timers are running.
-  fetch("quit");
+  // Actually perform the quit, now that the timers are running. The server
+  // can close before it replies, so a failure here is expected.
+  fetch("quit").catch(() => {});
 
   // Now, on an interval timer, keep checking the current state to see if it has
   // changed. If it has, then reload the data from the server.
@@ -473,10 +474,13 @@ export async function quitEvd(renderStates) {
 
       console.log("Reloading data...");
 
-      updateStateUI(renderStates);
-      reloadDataForCurrentState(renderStates);
-
+      // Stop checking first, as the reload can take longer than the interval.
       clearInterval(reloadFunction);
+
+      await Promise.all([
+        updateStateUI(renderStates),
+        reloadDataForCurrentState(renderStates),
+      ]).catch((error) => console.error("HepEVD:", error));
     } catch (_) {}
   }, reloadInterval);
 }

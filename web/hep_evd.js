@@ -132,7 +132,7 @@ const defaultDraw = pickDrawTarget(
 // For each of the 2D + 3D renderers, setup and render the geometry and hits,
 // but only show the default one, as picked above.
 renderStates.forEach((state) => {
-  state.setupUI(defaultDraw);
+  state.setupUI(defaultDraw).catch((error) => console.error("HepEVD:", error));
 });
 
 // Finally, animate the scene.
@@ -181,7 +181,7 @@ document.setProjection = (plane) => {
   if (state3D) setProjection(state3D, plane);
 };
 fixThemeButton();
-updateStateUI(renderStates);
+updateStateUI(renderStates).catch((error) => console.error("HepEVD:", error));
 
 // Add in interactions...
 if (!config.disableMouseOver) {

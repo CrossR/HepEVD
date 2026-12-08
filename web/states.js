@@ -178,8 +178,10 @@ export async function setState(stateId, renderStates) {
     await fetch(`/swap/id/${stateId}`);
   }
 
-  updateStateUI(renderStates);
-  reloadDataForCurrentState(renderStates);
+  await Promise.all([
+    updateStateUI(renderStates),
+    reloadDataForCurrentState(renderStates),
+  ]);
 }
 
 /**
@@ -196,8 +198,10 @@ export async function nextState(renderStates) {
     await fetch("/nextState");
   }
 
-  updateStateUI(renderStates);
-  reloadDataForCurrentState(renderStates);
+  await Promise.all([
+    updateStateUI(renderStates),
+    reloadDataForCurrentState(renderStates),
+  ]);
 }
 
 /**
@@ -213,6 +217,8 @@ export async function previousState(renderStates) {
   } else {
     await fetch("/previousState");
   }
-  updateStateUI(renderStates);
-  reloadDataForCurrentState(renderStates);
+  await Promise.all([
+    updateStateUI(renderStates),
+    reloadDataForCurrentState(renderStates),
+  ]);
 }
