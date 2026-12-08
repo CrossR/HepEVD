@@ -93,6 +93,27 @@ FetchContent_MakeAvailable(HepEVD)
 target_link_libraries(MyBigProject PRIVATE HepEVD)
 ```
 
+## Sharing Event Displays
+
+Event displays can be shared through the [hosted
+version](https://crossr.github.io/HepEVD/), which loads them from a GitHub Gist.
+
+While the server is running, from the same machine, run:
+
+```bash
+# Needs the GitHub CLI (https://cli.github.com), logged in with `gh auth login`.
+$ python tools/publish_gist.py --desc "My event"
+```
+
+This writes out every state, uploads them to a new Gist, and prints a link to
+view them. Pass `--port` if the server is not on `HEP_EVD_PORT`, or `--dry-run`
+to just see what would be uploaded.
+
+To do it by hand, visit `/writeOutAllStates` on the server, upload every file it
+writes (`eventDisplayInfo.json` and the state files) to one Gist, and open
+`https://crossr.github.io/HepEVD/?data=<raw URL of eventDisplayInfo.json>`. The
+state files are found next to the info file, so nothing needs editing.
+
 ## Motivation
 
 It is often useful to be able to view how the interactions in a particle physics event
