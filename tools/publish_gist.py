@@ -32,6 +32,7 @@ import gzip
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import time
@@ -108,7 +109,8 @@ def compress_files(files, out_dir):
         out_path = os.path.join(out_dir, state["file_name"])
 
         with open(state_path, "rb") as f_in, open(out_path, "wb") as f_out:
-            f_out.write(base64.b64encode(gzip.compress(f_in.read(), compresslevel=9)))
+            # Split over lines (76 characters each), rather than one huge line.
+            f_out.write(base64.encodebytes(gzip.compress(f_in.read(), compresslevel=9)))
 
         compressed.append(out_path)
 
@@ -148,6 +150,25 @@ def viewer_link(site, gist):
     return f"{site}?gist={gist}"
 
 
+def print_git_steps(gist, out_dir, files):
+    """
+    Print how to add the state files to a Gist with git. The Gist page can fail
+    on large files, but a Gist is also a git repository, which can take them.
+    """
+    gist_id = gist.split("/")[1]
+    clone_dir = os.path.join(out_dir, "gist")
+    state_files = " ".join(shlex.quote(os.path.abspath(path)) for path in files[1:])
+
+    print(
+        "\nIf the Gist page couldn't take the state files, add them with git instead"
+        "\n(this uses your usual git login, i.e. SSH keys):"
+        f"\n  git clone git@gist.github.com:{gist_id}.git {shlex.quote(clone_dir)}"
+        f"\n  cp {state_files} {shlex.quote(clone_dir)}"
+        f"\n  cd {shlex.quote(clone_dir)} && git add . && git commit -m 'Add event display states.' && git push"
+        f"\n(Or clone https://gist.github.com/{gist_id}.git, if you use HTTPS for git.)"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Get HepEVD states ready to share as a GitHub Gist, for the hosted event display."
@@ -156,13 +177,16 @@ def main():
     parser.add_argument("--port", default=os.environ.get("HEP_EVD_PORT", "5555"))
     parser.add_argument("--dir", help="Use files already written to this folder, rather than asking the server.")
     parser.add_argument("--out", help="The folder to put the files to upload in (default: a new hepevd_gist_<time> folder).")
-    parser.add_argument("--gist", help="Just print the event display link for this Gist URL.")
+    parser.add_argument("--gist", help="Just print the event display link for this Gist URL (with --out, how to add its files with git too).")
     parser.add_argument("--site", default=DEFAULT_SITE, help=f"The hosted event display (default: {DEFAULT_SITE}).")
     parser.add_argument("--no-compress", action="store_true", help="Keep the state files as plain JSON.")
     args = parser.parse_args()
 
     if args.gist:
-        print(viewer_link(args.site, gist_id_from_url(args.gist)))
+        gist = gist_id_from_url(args.gist)
+        print(viewer_link(args.site, gist))
+        if args.out:
+            print_git_steps(gist, os.path.abspath(args.out), get_files(args.out))
         return
 
     directory = args.dir if args.dir else write_out_states(args.host, args.port)
@@ -189,12 +213,14 @@ def main():
     print(
         "\nTo share them:"
         "\n  1. Open https://gist.github.com, and drag every file above onto the page."
+        "\n     Large files can make the page fail. If so, only add eventDisplayInfo.json"
+        "\n     there, and the state files can be added with git afterwards."
         "\n  2. Create the Gist (secret Gists can still be viewed by anyone with the link)."
         "\n  3. Copy its URL (https://gist.github.com/<user>/<id>)."
     )
 
     if not sys.stdin.isatty():
-        print(f"\nThen run: python {sys.argv[0]} --gist <Gist URL>")
+        print(f"\nThen run: python {sys.argv[0]} --gist <Gist URL> --out {shlex.quote(out_dir)}")
         return
 
     try:
@@ -204,10 +230,12 @@ def main():
         return
 
     if not url:
-        print(f"Later, run: python {sys.argv[0]} --gist <Gist URL>")
+        print(f"Later, run: python {sys.argv[0]} --gist <Gist URL> --out {shlex.quote(out_dir)}")
         return
 
-    print(f"\nEvent display: {viewer_link(args.site, gist_id_from_url(url))}")
+    gist = gist_id_from_url(url)
+    print(f"\nEvent display: {viewer_link(args.site, gist)}")
+    print_git_steps(gist, out_dir, files)
 
 
 if __name__ == "__main__":
