@@ -43,6 +43,10 @@ import urllib.request
 INFO_FILE = "eventDisplayInfo.json"
 DEFAULT_SITE = "https://crossr.github.io/HepEVD/"
 
+# The Gist page fails on files much bigger than this, so those are added to
+# the Gist with git instead.
+LARGE_FILE_SIZE = 2_000_000
+
 
 def fail(message):
     print(f"HepEVD: {message}", file=sys.stderr)
@@ -150,23 +154,36 @@ def viewer_link(site, gist):
     return f"{site}?gist={gist}"
 
 
+def has_large_files(files):
+    return any(os.path.getsize(path) > LARGE_FILE_SIZE for path in files)
+
+
 def print_git_steps(gist, out_dir, files):
     """
-    Print how to add the state files to a Gist with git. The Gist page can fail
-    on large files, but a Gist is also a git repository, which can take them.
+    Print how to add the state files to a Gist with git. The Gist page fails on
+    large files, but a Gist is also a git repository, which can take them.
     """
     gist_id = gist.split("/")[1]
     clone_dir = os.path.join(out_dir, "gist")
     state_files = " ".join(shlex.quote(os.path.abspath(path)) for path in files[1:])
 
     print(
-        "\nIf the Gist page couldn't take the state files, add them with git instead"
-        "\n(this uses your usual git login, i.e. SSH keys):"
+        "\nNow add the state files to the Gist with git (this uses your usual git"
+        "\nlogin, i.e. SSH keys):"
         f"\n  git clone git@gist.github.com:{gist_id}.git {shlex.quote(clone_dir)}"
         f"\n  cp {state_files} {shlex.quote(clone_dir)}"
         f"\n  cd {shlex.quote(clone_dir)} && git add . && git commit -m 'Add event display states.' && git push"
         f"\n(Or clone https://gist.github.com/{gist_id}.git, if you use HTTPS for git.)"
     )
+
+
+def print_result(site, gist, out_dir, files):
+    """Print the event display link, plus the git steps if they are needed."""
+    if has_large_files(files):
+        print_git_steps(gist, out_dir, files)
+        print(f"\nOnce pushed, the event display is at: {viewer_link(site, gist)}")
+    else:
+        print(f"\nEvent display: {viewer_link(site, gist)}")
 
 
 def main():
@@ -177,16 +194,17 @@ def main():
     parser.add_argument("--port", default=os.environ.get("HEP_EVD_PORT", "5555"))
     parser.add_argument("--dir", help="Use files already written to this folder, rather than asking the server.")
     parser.add_argument("--out", help="The folder to put the files to upload in (default: a new hepevd_gist_<time> folder).")
-    parser.add_argument("--gist", help="Just print the event display link for this Gist URL (with --out, how to add its files with git too).")
+    parser.add_argument("--gist", help="Just print the event display link for this Gist URL (with --out, plus the git steps for large files).")
     parser.add_argument("--site", default=DEFAULT_SITE, help=f"The hosted event display (default: {DEFAULT_SITE}).")
     parser.add_argument("--no-compress", action="store_true", help="Keep the state files as plain JSON.")
     args = parser.parse_args()
 
     if args.gist:
         gist = gist_id_from_url(args.gist)
-        print(viewer_link(args.site, gist))
         if args.out:
-            print_git_steps(gist, os.path.abspath(args.out), get_files(args.out))
+            print_result(args.site, gist, os.path.abspath(args.out), get_files(args.out))
+        else:
+            print(viewer_link(args.site, gist))
         return
 
     directory = args.dir if args.dir else write_out_states(args.host, args.port)
@@ -210,12 +228,17 @@ def main():
         print(f"  {os.path.basename(path)} ({size / 1e6:.1f} MB)")
     print(f"Total: {total_size / 1e6:.1f} MB")
 
+    if has_large_files(files):
+        print(
+            f"\nSome of these files are over {LARGE_FILE_SIZE / 1e6:.0f} MB, which is too big for the"
+            "\nGist page, so they will be added with git instead. To share them:"
+            f"\n  1. Open https://gist.github.com, and drag only {INFO_FILE} onto the page."
+        )
+    else:
+        print("\nTo share them:\n  1. Open https://gist.github.com, and drag every file above onto the page.")
+
     print(
-        "\nTo share them:"
-        "\n  1. Open https://gist.github.com, and drag every file above onto the page."
-        "\n     Large files can make the page fail. If so, only add eventDisplayInfo.json"
-        "\n     there, and the state files can be added with git afterwards."
-        "\n  2. Create the Gist (secret Gists can still be viewed by anyone with the link)."
+        "  2. Create the Gist (secret Gists can still be viewed by anyone with the link)."
         "\n  3. Copy its URL (https://gist.github.com/<user>/<id>)."
     )
 
@@ -233,9 +256,7 @@ def main():
         print(f"Later, run: python {sys.argv[0]} --gist <Gist URL> --out {shlex.quote(out_dir)}")
         return
 
-    gist = gist_id_from_url(url)
-    print(f"\nEvent display: {viewer_link(args.site, gist)}")
-    print_git_steps(gist, out_dir, files)
+    print_result(args.site, gist_id_from_url(url), out_dir, files)
 
 
 if __name__ == "__main__":

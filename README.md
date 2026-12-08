@@ -110,9 +110,9 @@ paste the Gist's URL back in, and it prints a link to view them:
 `https://crossr.github.io/HepEVD/?gist=<user>/<id>`. The script never logs in
 to GitHub, or uploads anything itself.
 
-The Gist page can fail on large files. If it does, make the Gist with just
-`eventDisplayInfo.json`, and the script prints the `git` commands to add the
-state files to it (a Gist is also a git repository).
+The Gist page fails on large files, so if any file is over 2 MB the script
+says to make the Gist with just `eventDisplayInfo.json`, then prints the `git`
+commands to add the state files to it (a Gist is also a git repository).
 
 The state files are compressed first (a few times smaller), which
 `--no-compress` turns off. Pass `--port` if the server is not on
