@@ -96,11 +96,16 @@ export function drawRingMarker(rings, group) {
   const maxScore = Math.max(...scores);
 
   vertexMap3D.forEach((indices, key) => {
-    const score = (indices.length - minScore) / (maxScore - minScore);
+    // If every bucket has the same count, there is nothing to pick out.
+    const scoreRange = maxScore - minScore;
+    const score = scoreRange > 0 ? (indices.length - minScore) / scoreRange : 0;
 
     // Now we know the colour, update the vertex with the lowest z value.
-    const index = indices.forEach((index) => {
+    indices.forEach((index) => {
       [0, 1, 2].forEach((offset) => {
+        // Don't run off the end, past the last vertex.
+        if ((index + offset) * 4 >= colors.length) return;
+
         colors[(index + offset) * 4 + 1] = 0.85 - score;
         colors[(index + offset) * 4 + 2] = 0.85 - score;
 
