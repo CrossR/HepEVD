@@ -150,24 +150,23 @@ export function applyConfig(config, renderStates) {
     return;
   }
 
-  // If we aren't showing the scene, hide the scenes + button.
-  if (!config.show2D) {
-    renderStates.get("2D").scene.visible = false;
+  // If we aren't showing a view, disable it so it is never picked to be
+  // drawn, and hide its button.
+  renderStates.forEach((state) => {
+    state.enabled = config[`show${state.hitDim}`] !== false;
 
-    const dropDownButton = document.getElementById("2d_dropdown_button");
+    if (state.enabled) return;
 
+    state.scene.visible = false;
+    const dropDownButton = document.getElementById(
+      `${state.hitDim}_dropdown_button`,
+    );
     if (dropDownButton) dropDownButton.style.display = "none";
-  }
+  });
 
-  if (!config.show3D) {
-    renderStates.get("3D").scene.visible = false;
+  PARTICLE_CONFIG.menu.showMenu = config.showParticleMenu !== false;
 
-    const dropDownButton = document.getElementById("3d_dropdown_button");
-
-    if (dropDownButton) dropDownButton.style.display = "none";
-  }
-
-  PARTICLE_CONFIG.menu.showMenu = config.showParticleMenu;
+  if (!config.hits) return;
 
   // Only apply the colour updates to raw hits, not particles which should
   // already have an assigned colour...
@@ -183,10 +182,15 @@ export function applyConfig(config, renderStates) {
   }
 
   // As should the opacity...
+  // three.js ignores the opacity unless the material is transparent.
   if (config.hits.opacity !== 0.0) {
-    HIT_CONFIG["2D"].materialHit.opacity = config.hits.opacity;
-    HIT_CONFIG["2D"].materialParticle.opacity = config.hits.opacity;
-    HIT_CONFIG["3D"].materialHit.opacity = config.hits.opacity;
-    HIT_CONFIG["3D"].materialParticle.opacity = config.hits.opacity;
+    ["2D", "3D"].forEach((dim) => {
+      [HIT_CONFIG[dim].materialHit, HIT_CONFIG[dim].materialParticle].forEach(
+        (material) => {
+          material.opacity = config.hits.opacity;
+          material.transparent = config.hits.opacity < 1.0;
+        },
+      );
+    });
   }
 }

@@ -93,6 +93,35 @@ FetchContent_MakeAvailable(HepEVD)
 target_link_libraries(MyBigProject PRIVATE HepEVD)
 ```
 
+## Sharing Event Displays
+
+Event displays can be shared through the [hosted
+version](https://crossr.github.io/HepEVD/), which loads them from a GitHub Gist.
+
+While the server is running, from the same machine, run:
+
+```bash
+$ python tools/publish_gist.py
+```
+
+This writes out every state into a new folder, ready to upload. Drag every
+file in it onto a new Gist at [gist.github.com](https://gist.github.com), then
+paste the Gist's URL back in, and it prints a link to view them:
+`https://crossr.github.io/HepEVD/?gist=<user>/<id>`. The script never logs in
+to GitHub, or uploads anything itself.
+
+The Gist page fails on large files, so if any file is over 2 MB the script
+says to make the Gist with just `eventDisplayInfo.json`, then prints the `git`
+commands to add the state files to it (a Gist is also a git repository).
+
+The state files are compressed first (a few times smaller), which
+`--no-compress` turns off. Pass `--port` if the server is not on
+`HEP_EVD_PORT`, or `--gist <Gist URL>` to just get the link for a Gist.
+
+The files can also be hosted anywhere else over HTTPS: upload them together,
+and open `https://crossr.github.io/HepEVD/?data=<URL of eventDisplayInfo.json>`.
+The state files are found next to the info file, so nothing needs editing.
+
 ## Motivation
 
 It is often useful to be able to view how the interactions in a particle physics event
@@ -124,8 +153,7 @@ a web-based event display trivially works remotely, if you use SSH forwarding.
 
 The HTTP server in this project utilises
 [cpp-httplib](https://github.com/yhirose/cpp-httplib), to make the server code as simple
-as possible. Similarly, both [nlohmann/json](https://github.com/nlohmann/json) and
-[RapidJSON](https://github.com/Tencent/rapidjson) are used to both
+as possible. Similarly, [nlohmann/json](https://github.com/nlohmann/json) is used to
 convert and parse objects to/from JSON, such that they can be served via the HTTP server.
 
 ## Licensing
@@ -141,4 +169,3 @@ licenses can be found here:
 
  - https://github.com/yhirose/cpp-httplib/blob/master/LICENSE
  - https://github.com/nlohmann/json/blob/develop/LICENSE.MIT
- - https://github.com/Tencent/rapidjson/blob/master/license.txt

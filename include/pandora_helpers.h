@@ -108,11 +108,11 @@ static void setHepEVDGeometry(const pandora::GeometryManager *manager) {
     }
 
     hepEVDLog("Setting HepEVD geometry: " + std::to_string(volumes.size()) + " volumes.");
-    hepEVDServer = new HepEVDServer(DetectorGeometry(volumes));
 
-    // Register the clear function for the hit map,
-    // so we can clear it when we need to.
-    HepEVD::registerClearFunction([&]() { caloHitToEvdHit.clear(); });
+    // Register the clear function for the hit map, so we can clear it when we
+    // need to. Only once, as the server may be re-created after a full reset.
+    if (createServer(DetectorGeometry(volumes)))
+        HepEVD::registerClearFunction([]() { caloHitToEvdHit.clear(); });
 }
 
 // Helper function to convert a Pandora HitType to a HepEVD Hit Dimension.
@@ -163,7 +163,8 @@ static HepEVD::Hits getHits(const pandora::CaloHitList *caloHits, std::string la
         if (pCaloHit->GetCellSize1() > 1)
             hit.setWidth("x", pCaloHit->GetCellSize1());
 
-        caloHitToEvdHit.insert({pCaloHit, hit.getId()});
+        // Always point at the most recently added copy of this hit.
+        caloHitToEvdHit[pCaloHit] = hit.getId();
         hits.push_back(hit);
     }
 
@@ -210,14 +211,16 @@ static void addClusterProperties(const pandora::Cluster *cluster, std::map<std::
     if (!isServerInitialised())
         return;
 
-    for (const auto &orderedList : cluster->GetOrderedCaloHitList()) {
-        for (const auto caloHit : *(orderedList.second)) {
-            if (caloHitToEvdHit.count(caloHit) == 0)
-                continue;
+    pandora::CaloHitList clusterCaloHits;
+    HepEVD::getAllCaloHits(cluster, clusterCaloHits);
 
-            if (auto *hit = hepEVDServer->getHitById(caloHitToEvdHit[caloHit]))
-                hit->addProperties(props);
-        }
+    for (const auto caloHit : clusterCaloHits) {
+        const auto it = caloHitToEvdHit.find(caloHit);
+        if (it == caloHitToEvdHit.end())
+            continue;
+
+        if (auto *hit = hepEVDServer->getHitById(it->second))
+            hit->addProperties(props);
     }
 }
 
@@ -239,7 +242,7 @@ static void addSlices(const SliceList *slices, const std::string label = "") {
         auto wHits = HepEVD::getHits(&slice.m_caloHitListW, label);
         sliceHits.insert(sliceHits.end(), wHits.begin(), wHits.end());
 
-        auto sliceParticle = Particle(sliceHits, getUUID());
+        auto sliceParticle = Particle(sliceHits, getUUID(), label);
         particles.push_back(sliceParticle);
     }
 
@@ -259,14 +262,21 @@ static void showMC(const pandora::Algorithm &pAlgorithm, const std::string &list
     // We can use 3D hits here too, since they shouldn't connect back unless there is truly
     // 3D MC available in our event.
     std::vector<std::string> caloHitListNames{"CaloHitListU", "CaloHitListV", "CaloHitListW", "CaloHitList3D"};
+
+    // GetList reports a missing list via its return value (not an exception),
+    // and leaves the pointer untouched, so check both.
     for (const auto &hitListName : caloHitListNames) {
         const pandora::CaloHitList *pCurrentCaloHitList(nullptr);
         try {
-            PandoraContentApi::GetList(pAlgorithm, hitListName, pCurrentCaloHitList);
-            caloHitList.insert(caloHitList.end(), pCurrentCaloHitList->begin(), pCurrentCaloHitList->end());
+            if (PandoraContentApi::GetList(pAlgorithm, hitListName, pCurrentCaloHitList) !=
+                    pandora::STATUS_CODE_SUCCESS ||
+                pCurrentCaloHitList == nullptr)
+                continue;
         } catch (pandora::StatusCodeException &) {
             continue;
         }
+
+        caloHitList.insert(caloHitList.end(), pCurrentCaloHitList->begin(), pCurrentCaloHitList->end());
     }
 
     // Check we actually have any hits.
@@ -277,10 +287,14 @@ static void showMC(const pandora::Algorithm &pAlgorithm, const std::string &list
 
     const pandora::MCParticleList *pMCParticleList(nullptr);
     try {
-        if (listName.empty())
-            PandoraContentApi::GetCurrentList(pAlgorithm, pMCParticleList);
-        else
-            PandoraContentApi::GetList(pAlgorithm, listName, pMCParticleList);
+        const pandora::StatusCode statusCode(listName.empty()
+                                                 ? PandoraContentApi::GetCurrentList(pAlgorithm, pMCParticleList)
+                                                 : PandoraContentApi::GetList(pAlgorithm, listName, pMCParticleList));
+
+        if (statusCode != pandora::STATUS_CODE_SUCCESS || pMCParticleList == nullptr) {
+            hepEVDLog("No MCParticle list available! Skipping...");
+            return;
+        }
     } catch (pandora::StatusCodeException &) {
         return;
     }
@@ -399,7 +413,7 @@ static Particle addParticle(const pandora::Pandora &pPandora, const pandora::Par
         hit.setDim(getHepEVDHitDimension(pCaloHit->GetHitType()));
         hit.setHitType(getHepEVDHitType(pCaloHit->GetHitType()));
 
-        caloHitToEvdHit.insert({pCaloHit, hit.getId()});
+        caloHitToEvdHit[pCaloHit] = hit.getId();
         hits.push_back(hit);
     }
 
@@ -415,6 +429,10 @@ static Particle addParticle(const pandora::Pandora &pPandora, const pandora::Par
         particle.setInteractionType(InteractionType::NEUTRINO);
     else
         particle.setInteractionType(InteractionType::COSMIC);
+
+    // A primary particle is a top-level one, i.e. it has no parent.
+    // This matches how the LArSoft helper uses recob::PFParticle::IsPrimary.
+    particle.setPrimary(pPfo->GetParentPfoList().empty());
 
     const pandora::Vertex *vertex(nullptr);
 
@@ -458,56 +476,48 @@ static void addPFOs(const pandora::Pandora &pPandora, const pandora::PfoList *pP
         return;
 
     Particles particles;
+    std::vector<const pandora::ParticleFlowObject *> pfos;
     std::map<const pandora::ParticleFlowObject *, size_t> pfoToParticleMap;
 
-    // First, get a HepEVD::Particle for every Pandora::PFO.
+    // Get a HepEVD::Particle for a Pandora::PFO, if we haven't already.
+    auto addPfo = [&](const pandora::ParticleFlowObject *const pPfo) {
+        if (pfoToParticleMap.count(pPfo) != 0)
+            return;
+
+        pfoToParticleMap.insert({pPfo, particles.size()});
+        particles.push_back(addParticle(pPandora, pPfo, label));
+        pfos.push_back(pPfo);
+    };
+
+    // First, get a HepEVD::Particle for every Pandora::PFO in the list...
+    for (const pandora::ParticleFlowObject *const pPfo : *pPfoList)
+        addPfo(pPfo);
+
+    // ...and for any of their downstream PFOs that are missing from it, so the
+    // hierarchy is complete.
     for (const pandora::ParticleFlowObject *const pPfo : *pPfoList) {
-        const auto particle = addParticle(pPandora, pPfo, label);
-        particles.push_back(particle);
-        pfoToParticleMap.insert({pPfo, particles.size() - 1});
+        pandora::PfoList downstreamPfos;
+        lar_content::LArPfoHelper::GetAllDownstreamPfos(pPfo, downstreamPfos);
+
+        for (const pandora::ParticleFlowObject *const pDownstreamPfo : downstreamPfos)
+            addPfo(pDownstreamPfo);
     }
 
-    // Now, we can add the parent/child relationships.
+    // Now, link every particle to its direct parent.
     //
-    // Its a little easier to do this in two steps, just to avoid
-    // having to worry about the order of the PFOs in the list or any
-    // double counting.
-    std::map<const pandora::ParticleFlowObject *, const pandora::PfoList> parentToChildMap;
-    for (const pandora::ParticleFlowObject *const pPfo : *pPfoList) {
-        const auto parentPfo = lar_content::LArPfoHelper::GetParentPfo(pPfo);
+    // Note that LArPfoHelper::GetParentPfo returns the top-level ancestor,
+    // rather than the direct parent, so use the parent list directly.
+    for (const pandora::ParticleFlowObject *const pPfo : pfos) {
+        const auto childIndex = pfoToParticleMap.at(pPfo);
 
-        if (parentPfo == nullptr || parentToChildMap.count(parentPfo) == 1)
-            continue;
+        for (const pandora::ParticleFlowObject *const pParentPfo : pPfo->GetParentPfoList()) {
+            const auto parentIt = pfoToParticleMap.find(pParentPfo);
 
-        pandora::PfoList allChildren;
-        lar_content::LArPfoHelper::GetAllDownstreamPfos(pPfo, allChildren);
-        parentToChildMap.insert({parentPfo, allChildren});
-    }
-
-    for (const auto &parentChildPair : parentToChildMap) {
-
-        if (parentChildPair.second.empty() || pfoToParticleMap.count(parentChildPair.first) == 0)
-            continue;
-
-        const auto pPfo = parentChildPair.first;
-        const auto parentIndex = pfoToParticleMap.at(pPfo);
-
-        for (const auto childPfo : parentChildPair.second) {
-
-            // If any particles are missing from the original top level list, add them now.
-            if (pfoToParticleMap.count(childPfo) == 0) {
-                const auto particle = addParticle(pPandora, childPfo, label);
-                particles.push_back(particle);
-                pfoToParticleMap.insert({childPfo, particles.size() - 1});
-            }
-
-            if (pPfo == childPfo)
+            if (parentIt == pfoToParticleMap.end())
                 continue;
 
-            const auto childIndex = pfoToParticleMap.at(childPfo);
-
-            particles[parentIndex].addChild(particles[childIndex].getID());
-            particles[childIndex].setParentID(particles[parentIndex].getID());
+            particles[parentIt->second].addChild(particles[childIndex].getID());
+            particles[childIndex].setParentID(particles[parentIt->second].getID());
         }
     }
 
@@ -522,7 +532,9 @@ template <typename T> static void addDLTensorImage(const at::Tensor inputImageTe
     if (!isServerInitialised())
         return;
 
-    const auto imageTensor = inputImageTensor.clone().squeeze();
+    // Make sure the tensor is on the CPU and of type T, as required by the accessor below.
+    const auto imageTensor =
+        inputImageTensor.detach().to(at::kCPU, c10::CppTypeToScalarType<T>::value, false, true).squeeze();
 
     if (imageTensor.dim() != 2) {
         std::cout << "HepEVD: Input image should be 2D!" << std::endl;

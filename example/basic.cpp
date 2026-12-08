@@ -1,5 +1,7 @@
 #include "hep_evd.h"
 
+#include <array>
+#include <cmath>
 #include <random>
 
 int main(void) {

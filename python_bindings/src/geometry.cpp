@@ -3,6 +3,8 @@
 //
 
 // Standard includes
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 // Include the HepEVD header files.
@@ -36,32 +38,40 @@ void set_geometry(nb::object geometry) {
     // If the input is a string, check if it is a detector.
     // Otherwise if an array or list, assume it is a list of volumes.
     if (nb::isinstance<nb::str>(geometry)) {
-        if (detectors.find(nb::cast<std::string>(geometry)) == detectors.end())
-            throw std::runtime_error("HepEVD: Unknown detector: " + nb::cast<std::string>(geometry));
+        const std::string name = nb::cast<std::string>(geometry);
+        const auto it = detectors.find(name);
 
-        volumes = detectors[nb::cast<std::string>(geometry)];
+        if (it == detectors.end())
+            throw std::runtime_error("HepEVD: Unknown detector: " + name);
+
+        volumes = it->second;
     } else if (isArrayOrList(geometry)) {
 
-        BasicSizeInfo arraySize = getBasicSizeInfo(geometry);
-
         // TODO: Extend this to other geometry types.
-        if (arraySize[1] != 6)
-            throw std::runtime_error("HepEVD: Geometry array must have 6 columns, not " + std::to_string(arraySize[1]));
+        const DoubleTable table = getTable(geometry);
 
-        for (int i = 0; i < arraySize[0]; i++) {
-            auto data = getItems(geometry, i, 6);
-            volumes.push_back(BoxVolume(Position({data[0], data[1], data[2]}), data[3], data[4], data[5]));
+        if (table.rows == 0)
+            throw std::runtime_error("HepEVD: Geometry array must have at least one volume");
+
+        if (table.cols != 6)
+            throw std::runtime_error("HepEVD: Geometry array must be 2D, with 6 columns (x, y, z, dx, dy, dz), not " +
+                                     std::to_string(table.cols));
+
+        for (size_t i = 0; i < table.rows; i++) {
+            const double *data = table.row(i);
+            volumes.push_back(
+                HepEVD::BoxVolume(HepEVD::Position({data[0], data[1], data[2]}), data[3], data[4], data[5]));
         }
     } else {
         throw std::runtime_error("HepEVD: Unknown geometry type, must be string or array");
     }
 
     HepEVD::hepEVDLog("Setting HepEVD geometry with " + std::to_string(volumes.size()) + " volumes.");
-    hepEVDServer = new HepEVDServer(DetectorGeometry(volumes));
 
-    // Register the clear function for the hit map,
-    // so we can clear it when we need to.
-    HepEVD::registerClearFunction([&]() { pythonHitMap.clear(); });
+    // Register the clear function for the hit map, so we can clear it when we
+    // need to. Only once, as the server may be re-created after a full reset.
+    if (HepEVD::createServer(HepEVD::DetectorGeometry(volumes)))
+        HepEVD::registerClearFunction([]() { pythonHitMap.clear(); });
 }
 
 } // namespace HepEVD_py

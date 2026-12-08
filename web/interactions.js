@@ -97,16 +97,14 @@ export function highlightParticleOnMouseMove(
 
     // Find first valid intersection in one pass
     const intersectObject = intersects.find((intersect) => {
-      return (
-        intersect.object.type === "Mesh" &&
-        intersect.object.material.opacity >= 0.75
-      );
+      return intersect.object.userData.hits !== undefined;
     });
 
     if (!intersectObject) return;
 
-    const hitNum = intersectObject.instanceId;
-    const activeHit = state.particleData.activelyDrawnHits[hitNum];
+    // Each hit mesh stores its own hits, indexed by instance ID.
+    const activeHit =
+      intersectObject.object.userData.hits?.[intersectObject.instanceId];
     if (!activeHit) return;
 
     const activeParticleId = state.particleData.hitToParticleMap.get(

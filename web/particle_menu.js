@@ -51,7 +51,8 @@ function createMenuItem(
   let totalNumHits = particle.hits.length;
   const elementList = document.createElement("ul");
 
-  particle.childIDs
+  // Sort a copy, largest child first, so the particle data isn't changed.
+  [...particle.childIDs]
     .sort((a, b) => {
       const particleA = particlesMap.get(a);
       const particleB = particlesMap.get(b);
@@ -64,9 +65,9 @@ function createMenuItem(
         return -1;
       }
 
-      return particleA.hits.length < particleB.hits.length;
+      return particleB.hits.length - particleA.hits.length;
     })
-    .map((childID) => {
+    .forEach((childID) => {
       const childParticle = particlesMap.get(childID);
 
       // INFO: Likely a particle with no valid hits for this dimension.
@@ -87,7 +88,7 @@ function createMenuItem(
     ? particle.interactionType
     : particle.label;
 
-  label.innerHTML = `${particleType} (${totalNumHits})`;
+  label.textContent = `${particleType} (${totalNumHits})`;
   summary.appendChild(label);
 
   // If there are any child particles, we should include the details element in
@@ -133,7 +134,10 @@ export function createParticleMenu(hitDim, particlesMap, onClick) {
   // 1. The interaction type, based on the INTERACTION_TYPE_SCORE.
   // 2. The number of hits (including child particles)
   let particles = Array.from(particlesMap.values())
-    .filter((particle) => particle.parentID === "")
+    .filter(
+      (particle) =>
+        particle.parentID === "" || !particlesMap.has(particle.parentID),
+    )
     .sort((a, b) => {
       if (a.interactionType !== b.interactionType) {
         return (
@@ -164,8 +168,6 @@ export function createParticleMenu(hitDim, particlesMap, onClick) {
   }
 
   const tooManyParticles = particles.length > PARTICLE_CONFIG.menu.maxToShow;
-
-  console.log(tooManyParticles, particles.length);
 
   if (tooManyParticles) {
     const numParticles = particles.length;

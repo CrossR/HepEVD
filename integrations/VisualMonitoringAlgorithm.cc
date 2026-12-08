@@ -274,7 +274,7 @@ void VisualMonitoringAlgorithm::VisualizeVertexList(const std::string &listName)
          ++iter) {
         const Vertex *const pVertex = *iter;
 
-        if (m_showOnlyAvailable && pVertex->IsAvailable())
+        if (m_showOnlyAvailable && !pVertex->IsAvailable())
             continue;
 
         const auto pos = pVertex->GetPosition();

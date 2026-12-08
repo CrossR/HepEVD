@@ -38,6 +38,32 @@ jobs:
         env:
           HEP_EVD_NO_DISPLAY: 1
 
+      # Actually start a server, POST data to it with the client example,
+      # and check it comes back out of the GET endpoints.
+      - name: Run Server + Client Examples
+        run: |
+          cd example
+          ./server > server.log 2>&1 &
+          for i in $(seq 1 50); do
+            curl -sf "http://${HEP_EVD_HOST}:${HEP_EVD_PORT}/config" > /dev/null && break
+            sleep 0.2
+          done
+          ./client
+          # Run a Python expression on the JSON from an endpoint.
+          check() {
+            curl -sf "http://${HEP_EVD_HOST}:${HEP_EVD_PORT}/$1" -o response.json
+            python3 -c "import json; d = json.load(open('response.json')); print($2)"
+          }
+          test "$(check state "d['hits']['count']")" = "40000"
+          test "$(check state "d['mcHits']['count']")" = "40000"
+          test "$(check state "len(d['markers'])")" = "2"
+          test "$(check geometry "len(d['volumes'])")" = "2"
+          curl -s "http://${HEP_EVD_HOST}:${HEP_EVD_PORT}/quit" || true
+          wait
+        env:
+          HEP_EVD_HOST: 127.0.0.1
+          HEP_EVD_PORT: 5555
+
   py_build:
     name: Python Examples on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

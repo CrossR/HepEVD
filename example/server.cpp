@@ -1,9 +1,9 @@
-// This is an example HepEVD client, that has no information in it at all,
-// and instead is populated by external processes POSTing to it.
+// This is an example HepEVD server, that has no information in it at all,
+// and instead is populated by external processes POSTing to it (see client.cpp).
 
 #include "hep_evd.h"
 
-#include <random>
+#include <iostream>
 
 int main(void) {
     std::cout << "Starting HepEVD server..." << std::endl;

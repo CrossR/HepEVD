@@ -1,10 +1,10 @@
 [build-system]
-requires = ["scikit-build-core >=0.4.3", "nanobind >=2.13.0", "typing-extensions>=3.10.0"]
+requires = ["scikit-build-core >=0.10", "nanobind >=2.13.0", "typing-extensions>=3.10.0"]
 build-backend = "scikit_build_core.build"
 
 [project]
 name = "HepEVD"
-version = "0.5.2"
+dynamic = ["version"]
 description = "Event Display for Particle Physics Data"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -19,6 +19,18 @@ homepage = "https://github.com/CrossR/HepEVD"
 [tool.scikit-build]
 minimum-version = "0.4"
 build-dir = "build/{wheel_tag}"
+
+# The version lives in include/config.h (also read by the top-level CMake), so
+# it is only defined in one place.
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "../include/config.h"
+regex = '''(?sx)
+    \#define\s+HEP_EVD_VERSION_MAJOR\s+(?P<major>\d+) .*?
+    \#define\s+HEP_EVD_VERSION_MINOR\s+(?P<minor>\d+) .*?
+    \#define\s+HEP_EVD_VERSION_PATCH\s+(?P<patch>\d+)
+'''
+result = "{major}.{minor}.{patch}"
 
 [tool.cibuildwheel]
 build-verbosity = 1

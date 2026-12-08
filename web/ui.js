@@ -52,10 +52,11 @@ export function populateDropdown(hitDim, hitPropMap, onClick = (_) => {}) {
   });
 
   // Add dropdown on click to send empty string.
-  // Clone the button to remove any other event listeners.
+  // Use onclick, so this replaces the handler from any previous state, rather
+  // than adding another one each time.
   if (!isTouchDevice()) {
     const dropDownButton = document.getElementById(`${hitDim}_dropdown_button`);
-    dropDownButton.addEventListener("click", () => onClick(""));
+    dropDownButton.onclick = () => onClick("");
   }
 
   return;
@@ -99,7 +100,7 @@ export function populateTypeToggle(hitDim, hitTypesMap, onClick = (_) => {}) {
     );
     newButton.style.textTransform = "capitalize";
     newButton.innerText = entry;
-    newButton.id = `types_${entry}`;
+    newButton.id = `types_${hitDim}_${entry}`;
     newButton.addEventListener("click", () => onClick(entry));
     classDiv.appendChild(newButton);
   });
@@ -189,25 +190,19 @@ export function enableMCToggle(hitType, mcHits, onClick) {
 
 /**
  * Enables a toggle button for different particle interaction types.
- * If there are no particles, the function does nothing.
+ * If there are fewer than two interaction types, the function does nothing.
  *
  * @param {string} hitType - The hit type for which to enable the particle toggle button.
- * @param {Array} particles - An array of particle objects.
+ * @param {Set} interactionTypes - The interaction types to show.
  * @param {function} onClick - The function to be called when the particle toggle button is clicked.
  */
-export function enableInteractionTypeToggle(hitType, particles, onClick) {
+export function enableInteractionTypeToggle(
+  hitType,
+  interactionTypes,
+  onClick,
+) {
   const classDiv = document.getElementById(`particles_${hitType}`);
   classDiv.innerHTML = "";
-
-  if (particles.length === 0) {
-    classDiv.style.visibility = "hidden";
-    return;
-  }
-
-  const interactionTypes = new Set();
-  particles.forEach((particle) => {
-    interactionTypes.add(particle.interactionType);
-  });
 
   if (interactionTypes.size < 2) {
     classDiv.style.visibility = "hidden";
@@ -446,8 +441,9 @@ export async function quitEvd(renderStates) {
     response.json(),
   );
 
-  // Actually perform the quit, now that the timers are running.
-  fetch("quit");
+  // Actually perform the quit, now that the timers are running. The server
+  // can close before it replies, so a failure here is expected.
+  fetch("quit").catch(() => {});
 
   // Now, on an interval timer, keep checking the current state to see if it has
   // changed. If it has, then reload the data from the server.
@@ -478,10 +474,13 @@ export async function quitEvd(renderStates) {
 
       console.log("Reloading data...");
 
-      updateStateUI(renderStates);
-      reloadDataForCurrentState(renderStates);
-
+      // Stop checking first, as the reload can take longer than the interval.
       clearInterval(reloadFunction);
+
+      await Promise.all([
+        updateStateUI(renderStates),
+        reloadDataForCurrentState(renderStates),
+      ]).catch((error) => console.error("HepEVD:", error));
     } catch (_) {}
   }, reloadInterval);
 }
@@ -530,6 +529,36 @@ export function fixThemeButton() {
 }
 
 /**
+ * Show a modal, running onConfirm if the confirm button is clicked.
+ *
+ * Every way of closing the modal (the confirm button, the close button, the
+ * backdrop or Escape) fires its "close" event, so clean up there. That way no
+ * listeners are left behind to fire the next time the modal is opened.
+ *
+ * @param {HTMLDialogElement} modal - The modal to show.
+ * @param {HTMLElement} confirmButton - The button that confirms the action.
+ * @param {Function} onConfirm - Run when the confirm button is clicked.
+ * @param {Function} onClose - Run when the modal closes, for any reason.
+ */
+function showModal(modal, confirmButton, onConfirm, onClose) {
+  const controller = new AbortController();
+
+  confirmButton.addEventListener("click", onConfirm, {
+    signal: controller.signal,
+  });
+  modal.addEventListener(
+    "close",
+    () => {
+      controller.abort();
+      onClose();
+    },
+    { signal: controller.signal },
+  );
+
+  modal.showModal();
+}
+
+/**
  * Save the current state of the event display to local storage.
  *
  * @param {Map} states - The states to save.
@@ -539,14 +568,9 @@ export function saveState(states) {
   const inputModal = document.getElementById("input_modal");
   const inputSave = document.getElementById("input_modal_save");
   const inputText = document.getElementById("input_modal_input");
-  const inputBackdrop = document.getElementById("input_backdrop");
-  const inputClose = document.getElementById("input_close");
 
   inputText.placeholder = "Enter a name for this state";
 
-  inputModal.showModal();
-
-  let closed = false;
   const cleanUp = () => {
     inputText.placeholder = "";
     inputText.value = "";
@@ -590,27 +614,7 @@ export function saveState(states) {
     store.setItem("saveStates", JSON.stringify(saveStates));
   };
 
-  [inputBackdrop, inputClose].forEach((elem) =>
-    elem.addEventListener(
-      "click",
-      () => {
-        closed = true;
-        cleanUp();
-      },
-      { once: true },
-    ),
-  );
-
-  inputSave.addEventListener(
-    "click",
-    () => {
-      if (closed) return;
-
-      doSave();
-      cleanUp();
-    },
-    { once: true },
-  );
+  showModal(inputModal, inputSave, doSave, cleanUp);
 }
 
 /**
@@ -627,8 +631,6 @@ export function loadState(renderStates) {
   const selectModal = document.getElementById("select_modal");
   const selectButton = document.getElementById("select_modal_choose");
   const selectDropdown = document.getElementById("select_modal_options");
-  const selectBackdrop = document.getElementById("select_backdrop");
-  const selectClose = document.getElementById("select_close");
 
   // Parse out the saved states and then filter to ones for the current view.
   // If there isn't any, return with no action.
@@ -642,7 +644,7 @@ export function loadState(renderStates) {
     (state) => state.hitDim === visibleState.hitDim,
   );
 
-  if (validSaveStates === null) return;
+  if (validSaveStates.length === 0) return;
 
   // Since there are valid states, add them to the dropdown list.
   validSaveStates.forEach((state) => {
@@ -650,9 +652,6 @@ export function loadState(renderStates) {
     option.text = state.name;
     selectDropdown.add(option);
   });
-
-  // Finally show the modal.
-  selectModal.showModal();
 
   const cleanUp = () => {
     selectDropdown.innerHTML = "";
@@ -671,28 +670,14 @@ export function loadState(renderStates) {
     visibleState.camera.updateProjectionMatrix();
     visibleState.controls.update();
   };
-  let closed = false;
-
-  [selectBackdrop, selectClose].forEach((elem) =>
-    selectBackdrop.addEventListener(
-      "click",
-      () => {
-        closed = true;
-        cleanUp();
-      },
-      { once: true },
-    ),
-  );
-
-  selectButton.addEventListener(
-    "click",
+  showModal(
+    selectModal,
+    selectButton,
     () => {
-      if (closed) return;
       doLoad();
-      cleanUp();
       visibleState.triggerEvent("change");
     },
-    { once: true },
+    cleanUp,
   );
 }
 
@@ -708,8 +693,6 @@ export function pickColourscheme(states) {
   const selectModal = document.getElementById("select_modal");
   const selectButton = document.getElementById("select_modal_choose");
   const categoricalSelect = document.getElementById("select_modal_options");
-  const selectBackdrop = document.getElementById("select_backdrop");
-  const selectClose = document.getElementById("select_close");
 
   // First, we need to duplicate the select, since we need two, one
   // for categorical and one for continuous.
@@ -737,9 +720,6 @@ export function pickColourscheme(states) {
       continuousSelect.add(option.cloneNode(true));
     },
   );
-
-  // Finally show the modal.
-  selectModal.showModal();
 
   const cleanUp = () => {
     categoricalSelect.innerHTML = "";
@@ -775,29 +755,14 @@ export function pickColourscheme(states) {
       store.setItem("continuousColourMap", result);
     }
   };
-  let closed = false;
-
-  [selectBackdrop, selectClose].forEach((elem) =>
-    elem.addEventListener(
-      "click",
-      () => {
-        closed = true;
-        cleanUp();
-      },
-      { once: true },
-    ),
-  );
-
-  selectButton.addEventListener(
-    "click",
+  showModal(
+    selectModal,
+    selectButton,
     () => {
-      if (closed) return;
       doSave();
-      cleanUp();
-
       visibleState.triggerEvent("fullUpdate");
     },
-    { once: true },
+    cleanUp,
   );
 }
 
@@ -849,8 +814,19 @@ export function addCitation(citationStr, citationURL) {
   const citationDiv = document.getElementById("citations");
 
   // First, add the citation text, with a link to the URL.
+  // These come from the loaded data, so build the link rather than using
+  // innerHTML, and only allow http(s) links.
   const citation = document.createElement("p");
-  citation.innerHTML = `<a href="${citationURL}">${citationStr}</a>`;
+  const citationLink = document.createElement("a");
+  citationLink.textContent = citationStr;
+
+  try {
+    const url = new URL(citationURL, window.location.href);
+    if (url.protocol === "http:" || url.protocol === "https:")
+      citationLink.href = url.href;
+  } catch (_) {}
+
+  citation.appendChild(citationLink);
   citationDiv.appendChild(citation);
 
   // Plus a personal citation, linking back to the GitHub.
@@ -990,7 +966,7 @@ export function populateImages(images) {
     label.style.position = "fixed";
     label.style.left = "-10px";
     label.style.top = "98%";
-    label.innerHTML = rawImage.label;
+    label.textContent = rawImage.label;
     label.style.margin = "0.5em";
 
     // Add the div to the page.

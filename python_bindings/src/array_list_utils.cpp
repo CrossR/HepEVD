@@ -8,6 +8,10 @@
 // Local Includes
 #include "include/array_list_utils.hpp"
 
+// Standard includes
+#include <stdexcept>
+#include <string>
+
 // Include nanobind
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
@@ -15,6 +19,13 @@
 namespace nb = nanobind;
 
 namespace HepEVD_py {
+
+// A C-contiguous, CPU, double precision array.
+//
+// Casting to this (with conversion enabled, the default for nb::cast) makes
+// nanobind convert other dtypes, and copy strided / Fortran-ordered arrays,
+// so the data can always be read as a flat row-major buffer.
+template <typename... Args> using DoubleArray = nb::ndarray<const double, nb::c_contig, nb::device::cpu, Args...>;
 
 bool isArrayOrList(nb::handle obj) { return nb::isinstance<nb::list>(obj) || nb::isinstance<nb::ndarray<>>(obj); }
 
@@ -24,53 +35,82 @@ std::vector<double> getItems(nb::handle obj, int index, int size) {
         throw std::runtime_error("HepEVD: Object must be an array or list");
 
     if (nb::isinstance<nb::ndarray<>>(obj)) {
-        auto array = nb::cast<nb::ndarray<nb::numpy>>(obj);
+        const auto array = nb::cast<DoubleArray<>>(obj);
+        const size_t offset = static_cast<size_t>(index) * size;
 
-        std::vector<double> items;
-        items.reserve(size);
+        if (offset + size > array.size())
+            throw std::runtime_error("HepEVD: Array has too few elements, expected at least " +
+                                     std::to_string(offset + size));
 
-        size_t offset = index * size;
-
-        // Handle different dtypes
-        if (array.dtype() == nb::dtype<double>()) {
-            const double *data = static_cast<const double *>(array.data());
-            for (int i = 0; i < size; i++) {
-                items.push_back(data[offset + i]);
-            }
-        } else if (array.dtype() == nb::dtype<float>()) {
-            const float *data = static_cast<const float *>(array.data());
-            for (int i = 0; i < size; i++) {
-                items.push_back(static_cast<double>(data[offset + i]));
-            }
-        } else {
-            // Fallback: use Python item access (slower but works for any dtype)
-            nb::object array_obj = nb::cast(array);
-            for (int i = 0; i < size; i++) {
-                nb::object item = array_obj.attr("flat")[nb::int_(offset + i)];
-                items.push_back(nb::cast<double>(item));
-            }
-        }
-
-        return items;
-
-    } else if (nb::isinstance<nb::list>(obj)) {
-        nb::list list = nb::cast<nb::list>(obj);
-
-        try {
-            if (index < list.size() && isArrayOrList(list[index]))
-                return getItems(list[index], 0, size);
-        } catch (...) {
-        }
-
-        std::vector<double> items;
-
-        for (int i = 0; i < size; i++)
-            items.push_back(nb::cast<double>(list[i]));
-
-        return items;
+        const double *data = array.data();
+        return std::vector<double>(data + offset, data + offset + size);
     }
 
-    throw std::runtime_error("HepEVD: Unknown object type");
+    nb::list list = nb::cast<nb::list>(obj);
+
+    if (index >= 0 && static_cast<size_t>(index) < list.size() && isArrayOrList(list[index]))
+        return getItems(list[index], 0, size);
+
+    if (list.size() < static_cast<size_t>(size))
+        throw std::runtime_error("HepEVD: List has " + std::to_string(list.size()) + " elements, expected " +
+                                 std::to_string(size));
+
+    std::vector<double> items;
+    items.reserve(size);
+
+    for (int i = 0; i < size; i++)
+        items.push_back(nb::cast<double>(list[i]));
+
+    return items;
+}
+
+DoubleTable getTable(nb::handle obj) {
+
+    DoubleTable table;
+
+    if (nb::isinstance<nb::ndarray<>>(obj)) {
+        const auto array = nb::cast<DoubleArray<nb::ndim<2>>>(obj);
+        table.rows = array.shape(0);
+        table.cols = array.shape(1);
+        table.data.assign(array.data(), array.data() + array.size());
+        return table;
+    }
+
+    if (!nb::isinstance<nb::list>(obj))
+        throw std::runtime_error("HepEVD: Input must be a 2D array or list");
+
+    nb::list list = nb::cast<nb::list>(obj);
+    table.rows = list.size();
+
+    if (table.rows == 0)
+        return table;
+
+    for (size_t i = 0; i < table.rows; i++) {
+        nb::handle row = list[i];
+
+        if (!isArrayOrList(row))
+            throw std::runtime_error("HepEVD: Input must be 2D, but row " + std::to_string(i) +
+                                     " is not a list or array");
+
+        const BasicSizeInfo rowSize = getBasicSizeInfo(row);
+
+        if (rowSize.size() != 1)
+            throw std::runtime_error("HepEVD: Input must be 2D, but row " + std::to_string(i) + " is not 1D");
+
+        if (i == 0) {
+            table.cols = rowSize[0];
+            table.data.reserve(table.rows * table.cols);
+        } else if (static_cast<size_t>(rowSize[0]) != table.cols) {
+            throw std::runtime_error("HepEVD: All rows must be the same length, but row " + std::to_string(i) +
+                                     " has " + std::to_string(rowSize[0]) + " columns, not " +
+                                     std::to_string(table.cols));
+        }
+
+        const std::vector<double> items = getItems(row, 0, table.cols);
+        table.data.insert(table.data.end(), items.begin(), items.end());
+    }
+
+    return table;
 }
 
 BasicSizeInfo getBasicSizeInfo(nb::handle obj) {
@@ -78,6 +118,10 @@ BasicSizeInfo getBasicSizeInfo(nb::handle obj) {
     if (nb::isinstance<nb::list>(obj)) {
         nb::list list = nb::cast<nb::list>(obj);
         BasicSizeInfo size({static_cast<int>(list.size())});
+
+        if (list.size() == 0)
+            return size;
+
         nb::object child = nb::object(list[0]);
 
         if (isArrayOrList(child)) {

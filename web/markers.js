@@ -96,11 +96,16 @@ export function drawRingMarker(rings, group) {
   const maxScore = Math.max(...scores);
 
   vertexMap3D.forEach((indices, key) => {
-    const score = (indices.length - minScore) / (maxScore - minScore);
+    // If every bucket has the same count, there is nothing to pick out.
+    const scoreRange = maxScore - minScore;
+    const score = scoreRange > 0 ? (indices.length - minScore) / scoreRange : 0;
 
     // Now we know the colour, update the vertex with the lowest z value.
-    const index = indices.forEach((index) => {
+    indices.forEach((index) => {
       [0, 1, 2].forEach((offset) => {
+        // Don't run off the end, past the last vertex.
+        if ((index + offset) * 4 >= colors.length) return;
+
         colors[(index + offset) * 4 + 1] = 0.85 - score;
         colors[(index + offset) * 4 + 2] = 0.85 - score;
 
@@ -222,16 +227,32 @@ export function drawLines(lines, group) {
   if (usingLut) {
     let minColourValue = Infinity;
     let maxColourValue = Number.NEGATIVE_INFINITY;
-    pointColours.forEach((value) => {
+    lineColours.forEach((value) => {
       if (value < minColourValue) minColourValue = value;
       if (value > maxColourValue) maxColourValue = value;
     });
+    lut.setMin(minColourValue);
     lut.setMax(maxColourValue);
   }
 
-  const lineMaterial = new LineMaterial({
-    linewidth: MARKER_CONFIG["line"].size,
-  });
+  // The colour lives on the material, so each colour needs its own material.
+  const lineMaterials = new Map();
+  const getLineMaterial = (colour) => {
+    const key = colour.getHexString();
+
+    if (!lineMaterials.has(key)) {
+      lineMaterials.set(
+        key,
+        new LineMaterial({
+          color: colour,
+          linewidth: MARKER_CONFIG["line"].size,
+        }),
+      );
+    }
+
+    return lineMaterials.get(key);
+  };
+
   const lineObjects = [];
 
   lines.forEach(function (line, index) {
@@ -239,14 +260,12 @@ export function drawLines(lines, group) {
     const end = line.end;
     const points = [start.x, start.y, start.z, end.x, end.y, end.z];
 
-    if (usingLut) {
-      lineMaterial.color = lut.getColor(lineColours[index]);
-    } else {
-      lineMaterial.color = new THREE.Color(lineColours[index]);
-    }
+    const colour = usingLut
+      ? lut.getColor(lineColours[index]).clone()
+      : new THREE.Color(lineColours[index]);
 
     const lineGeo = new LineGeometry().setPositions(points);
-    const lineObj = new Line2(lineGeo, lineMaterial);
+    const lineObj = new Line2(lineGeo, getLineMaterial(colour));
 
     lineObj.computeLineDistances();
     lineObj.scale.set(1, 1, 1);

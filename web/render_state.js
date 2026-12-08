@@ -84,6 +84,9 @@ export class RenderState {
     // Finally, store a reference to the other renderer.
     // If this renderer turns on, we need to turn the other off.
     this.otherRenderer = undefined;
+
+    // Whether this view can be shown at all (see the show2D / show3D config).
+    this.enabled = true;
   }
 
   // Store class callbacks...
@@ -184,8 +187,11 @@ export class RenderState {
     if (nothingButMC) {
       // If there is zero "real" hits to render, but there are MC hits,
       // just add a single, fake, empty hit to the hitData.
-      const hit = mcHits[0];
-      hit.position.x += 1e6;
+      // Copy it, so the real MC hit isn't moved too.
+      const hit = {
+        ...mcHits[0],
+        position: { ...mcHits[0].position, x: mcHits[0].position.x + 1e6 },
+      };
 
       hits = [hit];
     }
@@ -442,7 +448,7 @@ export class RenderState {
     }
 
     // Now that the internal state is correct, correct the UI.
-    toggleButton("types", hitType, false);
+    toggleButton(`types_${this.hitDim}`, hitType, false);
     this.toggleScene(this.hitDim);
 
     // Finally, render the event hits!
@@ -495,8 +501,19 @@ export class RenderState {
     const dropDownButton = document.getElementById(
       `${this.hitDim}_dropdown_button`,
     );
-    if (this.hitData.all.length === 0 && this.particleData.all.length === 0) {
+    if (
+      !this.enabled ||
+      (this.hitData.all.length === 0 && this.particleData.all.length === 0)
+    ) {
       dropDownButton.style.display = "none";
+
+      // Clear out anything left over from a previous state, so it can't be
+      // shown, along with that state's particle menu.
+      [this.hitGroup, this.mcHitGroup, this.markerGroup].forEach((group) =>
+        this.disposeGroup(group),
+      );
+      setupParticleMenu(this);
+      this.triggerEvent("change");
 
       return;
     } else {
@@ -530,7 +547,11 @@ export class RenderState {
 
     enableInteractionTypeToggle(
       this.hitDim,
-      this.particleData.particles,
+      new Set(
+        this.particleData.particles.map((particle) =>
+          this.particleData.getInteractionType(particle),
+        ),
+      ),
       (interactionType) => this.onInteractionTypeChange(interactionType),
     );
 

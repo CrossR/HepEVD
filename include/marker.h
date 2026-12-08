@@ -14,13 +14,13 @@
 
 #include "extern/json.hpp"
 using json = nlohmann::json;
-#include "extern/rapidjson/stringbuffer.h"
-#include "extern/rapidjson/writer.h"
 
 #include <array>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace HepEVD {
 
@@ -59,25 +59,25 @@ class Point : public Marker {
         this->m_position.setHitType(hitType);
     }
 
-    // RapidJSON serialization for Point.
+    // Fast JSON output for Point.
     // Markers aren't (currently) numerous enough to cause
     // performance issues...but needed for Particles which are.
-    template <typename WriterType> void writeJson(WriterType &writer) const {
-        writer.StartObject();
+    void writeJson(JsonWriter &writer) const {
+        writer.startObject();
 
-        writer.Key("markerType");
-        writer.String("Point");
+        writer.key("markerType");
+        writer.string("Point");
 
-        writer.Key("position");
+        writer.key("position");
         this->m_position.writeJson(writer);
 
-        writer.Key("colour");
-        writer.String(this->m_colour.c_str(), static_cast<rapidjson::SizeType>(this->m_colour.length()));
+        writer.key("colour");
+        writer.string(this->m_colour);
 
-        writer.Key("label");
-        writer.String(this->m_label.c_str(), static_cast<rapidjson::SizeType>(this->m_label.length()));
+        writer.key("label");
+        writer.string(this->m_label);
 
-        writer.EndObject();
+        writer.endObject();
     }
 
     // to_json and from_json for Point.
@@ -109,6 +109,11 @@ class Line : public Marker {
     void setDim(const HitDimension &dim) override {
         this->m_position.setDim(dim);
         this->m_end.setDim(dim);
+    }
+
+    void setHitType(const HitType &hitType) override {
+        this->m_position.setHitType(hitType);
+        this->m_end.setHitType(hitType);
     }
 
     // to_json and from_json for Line.
@@ -163,18 +168,18 @@ class Ring : public Marker {
   private:
     MarkerType m_markerType = RING;
 
-    double m_inner;
-    double m_outer;
+    double m_inner = 0.0;
+    double m_outer = 0.0;
 };
 
 using AllMarkers = std::variant<Point, Line, Ring>;
 using Markers = std::vector<AllMarkers>;
 
 // Define the required JSON formatters for the markers variant.
-inline static void to_json(json &j, const AllMarkers &marker) {
+inline void to_json(json &j, const AllMarkers &marker) {
     std::visit([&j](const auto &m) { j = m; }, marker);
 }
-inline static void to_json(json &j, const Markers &markers) {
+inline void to_json(json &j, const Markers &markers) {
 
     if (markers.size() == 0) {
         j = json::array();
@@ -186,7 +191,7 @@ inline static void to_json(json &j, const Markers &markers) {
     }
 }
 
-inline static void from_json(const json &j, Markers &markers) {
+inline void from_json(const json &j, Markers &markers) {
     if (!j.is_array())
         throw std::invalid_argument("Markers must be an array!");
 

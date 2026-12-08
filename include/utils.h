@@ -3,27 +3,31 @@
 //
 // General utils, used throughout the event display.
 
-#ifndef HEP_EVD_POSITION_H
-#define HEP_EVD_POSITION_H
+#ifndef HEP_EVD_UTILS_H
+#define HEP_EVD_UTILS_H
 
 #include "config.h"
+#include "json_writer.h"
 
 #include "extern/httplib.h"
 #include "extern/json.hpp"
 using json = nlohmann::json;
-#include "extern/rapidjson/stringbuffer.h"
-#include "extern/rapidjson/writer.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
 #include <functional>
-#include <future>
 #include <iostream>
-#include <iterator>
-#include <numeric>
 #include <ostream>
 #include <random>
-#include <sstream>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
 
 namespace HepEVD {
 
@@ -41,7 +45,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(PropertyType,
                              {{PropertyType::CATEGORIC, "CATEGORIC"}, {PropertyType::NUMERIC, "NUMERIC"}});
 
 // Forward declare enumToString, so we can use it in Position.
-template <typename EnumType> static inline std::string enumToString(const EnumType &enumValue);
+template <typename EnumType> inline const std::string &enumToString(const EnumType &enumValue);
 
 // Store a 3D position, and include a helper for JSON production.
 class Position {
@@ -82,25 +86,25 @@ class Position {
 
     // When converting to JSON, we want to convert 2D positions to use
     // XY, not XZ.
-    template <typename WriterType> void writeJson(WriterType &writer) const {
-        writer.StartObject();
+    void writeJson(JsonWriter &writer) const {
+        writer.startObject();
 
         const bool is2D = this->dim == TWO_D;
-        writer.Key("x");
-        writer.Double(this->x);
-        writer.Key("y");
-        writer.Double(is2D ? this->z : this->y);
-        writer.Key("z");
-        writer.Double(is2D ? 0.0 : this->z);
+        writer.key("x");
+        writer.number(this->x);
+        writer.key("y");
+        writer.number(is2D ? this->z : this->y);
+        writer.key("z");
+        writer.number(is2D ? 0.0 : this->z);
 
-        writer.Key("dim");
-        writer.String(is2D ? "2D" : "3D");
+        writer.key("dim");
+        writer.string(is2D ? "2D" : "3D");
 
-        writer.Key("hitType");
-        writer.String(enumToString(this->hitType).c_str(),
-                      static_cast<rapidjson::SizeType>(enumToString(this->hitType).length()));
+        writer.key("hitType");
+        const std::string &hitTypeString = enumToString(this->hitType);
+        writer.string(hitTypeString);
 
-        writer.EndObject();
+        writer.endObject();
     }
 
     friend void to_json(json &j, const Position &pos) {
@@ -145,47 +149,62 @@ class Position {
 // General helper definition.
 using Positions = std::vector<Position>;
 
-// General templated utility function to POST data to a URL.
-template <typename T> bool postData(const std::string &endPoint, const T &data) {
-    const std::string server = "localhost:" + std::to_string(EVD_PORT());
-    httplib::Client cli(server);
+// General templated utility function to POST data to a running HepEVD server.
+// Defaults to the configured host / port (see config.h). If the server had to
+// fall back to a different port, as its preferred one was in use, pass that
+// port explicitly.
+//
+// Returns true only if the server received and accepted the data.
+template <typename T>
+bool postData(const std::string &endPoint, const T &data, const std::string &host = HOST(),
+              const int port = EVD_PORT()) {
+    httplib::Client cli(host, port);
     auto res = cli.Post(endPoint, json(data).dump(), "application/json");
-    return res.error() == httplib::Error::Success;
+
+    // Check both that the request got there, and that the server accepted it.
+    return res && res->status >= 200 && res->status < 300;
 }
 
-// Very basic UUID generator.
-static std::string getUUID() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> dis(0, 15);
-    const char *v = "0123456789abcdef";
-    const bool dash[] = {0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0};
+// Generate a random, unique ID, for hits, particles etc.
+//
+// This is 11 base 62 characters (64 random bits), rather than a full 36
+// character UUID: IDs are sent for every hit, so this keeps the data a lot
+// smaller. Even with a million IDs, the chance of any two matching is ~1e-8.
+//
+// This is called for every hit, so the generator is created and seeded once
+// per thread, rather than constructing a std::random_device on every call.
+inline std::string getUUID() {
+    thread_local std::mt19937_64 gen = [] {
+        std::random_device rd;
+        std::seed_seq seq{rd(), rd(), rd(), rd()};
+        return std::mt19937_64(seq);
+    }();
 
-    std::string res;
-    for (int i = 0; i < 16; i++) {
-        if (dash[i])
-            res += "-";
-        res += v[dis(gen)];
-        res += v[dis(gen)];
+    static constexpr char chars[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    static constexpr int numChars = sizeof(chars) - 1;
+    static constexpr int idLength = 11; // 62^11 > 2^64, so every bit is used.
+
+    uint64_t bits = gen();
+    std::string res(idLength, '0');
+
+    for (int i = 0; i < idLength; i++) {
+        res[i] = chars[bits % numChars];
+        bits /= numChars;
     }
 
     return res;
 }
 
-static std::string getCWD() {
-    char buff[FILENAME_MAX];
-
-    if (getcwd(buff, FILENAME_MAX) != 0) {
-        return std::string(buff);
-    }
-
-    return "";
+inline std::string getCWD() {
+    std::error_code ec;
+    const auto cwd = std::filesystem::current_path(ec);
+    return ec ? "" : cwd.string();
 }
 
 // A basic map of PDG codes to particle names in LaTeX, and if they are visible
 // in the detector.  This is used to provide a human-readable name for
 // particles.
-static const std::unordered_map<int, std::tuple<bool, std::string>> hepEVD_pdgMap = {
+inline const std::unordered_map<int, std::tuple<bool, std::string>> hepEVD_pdgMap = {
     {11, {true, "e^-"}},
     {12, {false, "\\nu_e"}},
     {-11, {true, "e^+"}},
@@ -211,7 +230,7 @@ static const std::unordered_map<int, std::tuple<bool, std::string>> hepEVD_pdgMa
 // This is a bit opinionated because:
 //  - Includes neutrinos by default.
 //  - Includes Pi0s, as its cleaner than including their decay products.
-static inline bool pdgIsVisible(const int pdgCode, const bool includeNeutrino = true) {
+inline bool pdgIsVisible(const int pdgCode, const bool includeNeutrino = true) {
     auto it = hepEVD_pdgMap.find(pdgCode);
 
     if (it == hepEVD_pdgMap.end() && pdgCode < 1000000000) {
@@ -227,7 +246,7 @@ static inline bool pdgIsVisible(const int pdgCode, const bool includeNeutrino = 
     return std::get<0>(it->second);
 }
 
-static inline std::string pdgToString(const int pdgCode, const double energy = -1.0, const std::string units = "GeV") {
+inline std::string pdgToString(const int pdgCode, const double energy = -1.0, const std::string units = "GeV") {
 
     std::string res;
     auto it = hepEVD_pdgMap.find(pdgCode);
@@ -246,130 +265,28 @@ static inline std::string pdgToString(const int pdgCode, const double energy = -
 // Check if a port is in use.
 // This is achieved by calling out to netcat, since the
 // alternatives can be a bit platform dependent / annoying.
-static inline bool portInUse(const int port) {
+inline bool portInUse(const int port) {
     const std::string cmd("nc -z localhost " + std::to_string(port) + " 2> /dev/null");
     return std::system(cmd.c_str()) == 0;
 }
 
-// Processes elements of a container in parallel using multiple threads.
-//
-// Splits the container into chunks and applies a processing function to each chunk
-// concurrently. Returns a vector containing the result produced by each thread.
-template <typename Container, typename Func,
-          typename ResultType = typename std::invoke_result<Func, typename Container::const_iterator,
-                                                            typename Container::const_iterator>::type>
-std::vector<ResultType> parallel_process(const Container &container, Func process_chunk) {
-
-    size_t num_items = container.size();
-    std::vector<ResultType> all_results;
-
-    if (num_items == 0)
-        return all_results;
-
-    // Get the number of threads to use.
-    unsigned int num_threads = std::thread::hardware_concurrency();
-    if (num_threads == 0)
-        num_threads = 4;
-
-    // Avoid over-threading for small workloads.
-    size_t min_items_per_thread = 50;
-    if (num_items < num_threads * min_items_per_thread) {
-        num_threads = 1;
-    }
-
-    // Fallback, single threaded case.
-    if (num_threads == 1) {
-        all_results.push_back(process_chunk(container.cbegin(), container.cend()));
-        return all_results;
-    }
-
-    // Regular multi-threaded case.
-    std::vector<std::future<ResultType>> futures;
-    size_t items_per_thread = static_cast<size_t>(std::ceil(static_cast<double>(num_items) / num_threads));
-    auto it_begin = container.cbegin();
-
-    for (unsigned int i = 0; i < num_threads; ++i) {
-        size_t start_index = i * items_per_thread;
-        if (start_index >= num_items)
-            break;
-
-        size_t current_chunk_size = std::min(items_per_thread, num_items - start_index);
-        auto chunk_begin = std::next(it_begin, start_index);
-        auto chunk_end = std::next(chunk_begin, current_chunk_size);
-
-        // Launch async task, passing the process_chunk function
-        futures.push_back(std::async(std::launch::async, process_chunk, chunk_begin, chunk_end));
-    }
-
-    // Collect results from all threads
-    all_results.reserve(futures.size());
-    for (auto &fut : futures) {
-        all_results.push_back(fut.get());
-    }
-
-    return all_results;
-}
-
-// Given a container, process its element into a JSON string, using multiple threads.
-template <typename Container> std::string parallel_to_json_array(const Container &container) {
-    // Define a lambda to process one chunk and return a JSON array string
-    auto process_chunk = [&](typename Container::const_iterator begin,
-                             typename Container::const_iterator end) -> std::string {
-        rapidjson::StringBuffer s;
-        rapidjson::Writer<rapidjson::StringBuffer> writer(s);
-
-        writer.StartArray();
-        for (auto it = begin; it != end; ++it) {
-            const auto &item = *it;
-            item.writeJson(writer);
-        }
-        writer.EndArray();
-
-        // This returns "[ {hitA}, {hitB} ]"
-        return s.GetString();
-    };
-
-    // Call the parallel helper
-    std::vector<std::string> json_array_fragments =
-        parallel_process<Container, decltype(process_chunk), std::string>(container, process_chunk);
-
-    // Now, lets combine the fragments into a single JSON array string.
-    std::stringstream final_json_stream;
-    final_json_stream << "[";
-
-    bool first_fragment = true;
-    for (const auto &fragment : json_array_fragments) {
-        // Skip empty fragments (e.g., if a thread processed zero elems)
-        // 2 here because we have at least "[]"
-        if (fragment.length() <= 2)
-            continue;
-
-        // If this isn't the first fragment, we need a comma separator.
-        if (!first_fragment)
-            final_json_stream << ",";
-
-        // Extract content between brackets: "[ {hitA}, {hitB} ]" -> " {hitA}, {hitB} "
-        std::string_view fragment_content(fragment);
-        fragment_content.remove_prefix(1);
-        fragment_content.remove_suffix(1);
-
-        final_json_stream << fragment_content;
-        first_fragment = false;
-    }
-
-    // Close the array.
-    final_json_stream << "]";
-
-    return final_json_stream.str();
-}
-
 // Basic helper to convert an enum to a string for JSON output.
-// Relies on nlohmann::json serialization of the enum.
-template <typename EnumType> static inline std::string enumToString(const EnumType &enumValue) {
-    json j = enumValue;
-    return j.get<std::string>();
+// Relies on nlohmann::json serialization of the enum, so the strings are
+// always defined in one place (the NLOHMANN_JSON_SERIALIZE_ENUM calls).
+//
+// Going via nlohmann::json is slow, and this is called for every hit, so the
+// results are cached. The cache is per thread, so it is safe to use when
+// serialising in parallel without any locking.
+template <typename EnumType> inline const std::string &enumToString(const EnumType &enumValue) {
+    thread_local std::unordered_map<EnumType, std::string> cache;
+
+    auto it = cache.find(enumValue);
+    if (it == cache.end())
+        it = cache.emplace(enumValue, json(enumValue).template get<std::string>()).first;
+
+    return it->second;
 }
 
 }; // namespace HepEVD
 
-#endif // HEP_EVD_POSITION_H
+#endif // HEP_EVD_UTILS_H

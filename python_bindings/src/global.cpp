@@ -3,49 +3,61 @@
 //
 
 // Standard includes
-#include <signal.h>
+#include <csignal>
+#include <iostream>
 
 // Local Includes
 #include "include/global.hpp"
 
+namespace nb = nanobind;
+
 namespace HepEVD_py {
 
-// We want to catch SIGINT, SIGTERM and SIGKILL and shut down the server
-// when that happens.
+// While the server is running, Python never gets a chance to handle signals
+// (we are blocked in C++), so Ctrl+C etc. would do nothing.
 //
-// But we also don't want to interfere with other signals, when the server
-// is not running.
-//
-// So setup and teardown the signals here, around the server starting and finishing.
-typedef void (*sighandler_t)(int);
-std::vector<sighandler_t> catch_signals() {
-    auto handler = [](int code) {
-        if (HepEVD::hepEVDServer != nullptr) {
-            std::cout << "HepEVD: Caught signal " << code << ", shutting down." << std::endl;
-            HepEVD::hepEVDServer->stopServer();
-        }
-        exit(0);
-    };
+// Instead, catch SIGINT and SIGTERM ourselves while the server runs, and use
+// them to stop the server. Once it has stopped, restore the original handlers
+// and re-raise the signal, so Python (or the default handler) deals with it as
+// normal: e.g. Ctrl+C becomes a KeyboardInterrupt.
+namespace {
 
-    std::vector<sighandler_t> oldHandlers;
+volatile std::sig_atomic_t caughtSignal = 0;
 
-    oldHandlers.push_back(signal(SIGINT, handler));
-    oldHandlers.push_back(signal(SIGTERM, handler));
-    oldHandlers.push_back(signal(SIGKILL, handler));
+// Only async-signal-safe work here: record the signal and stop the server,
+// which just closes the listening socket.
+extern "C" void handleSignal(int code) {
+    caughtSignal = code;
 
-    return oldHandlers;
+    if (HepEVD::hepEVDServer != nullptr)
+        HepEVD::hepEVDServer->stopServer();
 }
 
-void revert_signals(std::vector<sighandler_t> oldHandlers) {
-    signal(SIGINT, oldHandlers[0]);
-    signal(SIGINT, oldHandlers[1]);
-    signal(SIGINT, oldHandlers[2]);
-}
+} // namespace
 
 void start_server(const int startState, const bool clearOnShow) {
-    const auto oldHandlers = catch_signals();
+
+    caughtSignal = 0;
+
+    const auto oldIntHandler = std::signal(SIGINT, handleSignal);
+    const auto oldTermHandler = std::signal(SIGTERM, handleSignal);
+
     HepEVD::startServer(startState, clearOnShow);
-    revert_signals(oldHandlers);
+
+    if (oldIntHandler != SIG_ERR)
+        std::signal(SIGINT, oldIntHandler);
+    if (oldTermHandler != SIG_ERR)
+        std::signal(SIGTERM, oldTermHandler);
+
+    if (caughtSignal != 0) {
+        std::cout << "HepEVD: Caught signal " << caughtSignal << ", server stopped." << std::endl;
+        std::raise(caughtSignal);
+
+        // If Python's handler was the one restored, the signal is now pending
+        // in Python, so raise it (e.g. as a KeyboardInterrupt) right away.
+        if (PyErr_CheckSignals() != 0)
+            throw nb::python_error();
+    }
 }
 
 } // namespace HepEVD_py

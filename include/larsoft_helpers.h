@@ -8,6 +8,7 @@
 #ifndef HEP_EVD_LARSOFT_HELPERS_H
 #define HEP_EVD_LARSOFT_HELPERS_H
 
+#include <algorithm>
 #include <map>
 #include <string>
 
@@ -56,7 +57,6 @@ namespace HepEVD {
 // converting things, so it is sometimes easier to keep
 // a pointer to them, to ease passing around functions.
 inline geo::WireReadoutGeom const *hepEvdLArSoftWireReadout = nullptr;
-inline detinfo::DetectorPropertiesData const *hepEVDDetProps = nullptr;
 
 using RecoHitMap = std::map<const art::Ptr<recob::Hit>, std::string>;
 inline RecoHitMap recoHitToEvdHit;
@@ -126,17 +126,28 @@ static void setHepEVDGeometry() {
             BoxVolume driftVolume(
                 {0.5f * (driftMinX + driftMaxX), 0.5f * (driftMinY + driftMaxY), 0.5f * (driftMinZ + driftMaxZ)},
                 (driftMaxX - driftMinX), (driftMaxY - driftMinY), (driftMaxZ - driftMinZ));
-            volumes.push_back(driftVolume);
+
+            // Every TPC in a merged group produces the same drift volume, so only keep one copy.
+            const bool isDuplicate = std::any_of(volumes.begin(), volumes.end(), [&](const AllVolumes &existing) {
+                const auto *box = std::get_if<BoxVolume>(&existing);
+                return box && box->getCenter() == driftVolume.getCenter() &&
+                       box->getXWidth() == driftVolume.getXWidth() && box->getYWidth() == driftVolume.getYWidth() &&
+                       box->getZWidth() == driftVolume.getZWidth();
+            });
+
+            if (!isDuplicate)
+                volumes.push_back(driftVolume);
         }
     }
 
     hepEVDLog("Adding " + std::to_string(volumes.size()) + " volumes to the geometry.");
-    hepEVDServer = new HepEVDServer(DetectorGeometry(volumes));
 
-    // Register the clear functions for the hit maps,
-    // so we can clear them when we need to.
-    HepEVD::registerClearFunction([&]() { recoHitToEvdHit.clear(); });
-    HepEVD::registerClearFunction([&]() { spacePointToEvdHit.clear(); });
+    // Register the clear functions for the hit maps, so we can clear them when
+    // we need to. Only once, as the server may be re-created after a full reset.
+    if (createServer(DetectorGeometry(volumes))) {
+        HepEVD::registerClearFunction([]() { recoHitToEvdHit.clear(); });
+        HepEVD::registerClearFunction([]() { spacePointToEvdHit.clear(); });
+    }
 }
 
 // Helper function to convert a geo::View_t to a HepEVD Hit Dimension.
@@ -170,11 +181,11 @@ static HitType getHepEVDHitType(geo::View_t geoHitType) {
     }
 }
 
-static Hit getHitFromRecobHit(const art::Ptr<recob::Hit> &hit) {
+static Hit getHitFromRecobHit(const art::Ptr<recob::Hit> &hit, const detinfo::DetectorPropertiesData &detProps) {
     const auto wireId(hit->WireID());
     const auto view(hit->View());
 
-    const float x(hepEVDDetProps->ConvertTicksToX(hit->PeakTime(), wireId.Plane, wireId.TPC, wireId.Cryostat));
+    const float x(detProps.ConvertTicksToX(hit->PeakTime(), wireId.Plane, wireId.TPC, wireId.Cryostat));
     const float e(hit->Integral());
 
     // Figure out the hits secondary coordinate.
@@ -197,7 +208,6 @@ static void addRecoHits(const art::Event &evt, const std::string hitLabel, const
 
     // Get the hit and detector property info.
     auto const detProps = art::ServiceHandle<detinfo::DetectorPropertiesService const>()->DataFor(evt);
-    hepEVDDetProps = &detProps;
 
     art::Handle<std::vector<recob::Hit>> hitHandle;
     std::vector<art::Ptr<recob::Hit>> hitVector;
@@ -211,8 +221,12 @@ static void addRecoHits(const art::Event &evt, const std::string hitLabel, const
     Hits hits;
 
     for (const auto &hit : hitVector) {
-        const auto hepEvdHit(getHitFromRecobHit(hit));
-        recoHitToEvdHit.insert({hit, hepEvdHit.getId()});
+        auto hepEvdHit(getHitFromRecobHit(hit, detProps));
+
+        if (!label.empty())
+            hepEvdHit.setLabel(label);
+
+        recoHitToEvdHit[hit] = hepEvdHit.getId();
         hits.push_back(hepEvdHit);
     }
 
@@ -227,7 +241,6 @@ static void showMCParticles(const art::Event &evt, const std::string hitLabel, c
 
     // Get the hit and detector property info.
     auto const detProps = art::ServiceHandle<detinfo::DetectorPropertiesService const>()->DataFor(evt);
-    hepEVDDetProps = &detProps;
 
     art::Handle<std::vector<recob::Hit>> hitHandle;
     std::vector<art::Ptr<recob::Hit>> hitVector;
@@ -257,7 +270,7 @@ static void showMCParticles(const art::Event &evt, const std::string hitLabel, c
                 continue;
             const art::Ptr<simb::MCParticle> &mcParticle(matchedMCParticles.at(mcParticleIndex));
 
-            const auto hepEvdHit(getHitFromRecobHit(hit));
+            const auto hepEvdHit(getHitFromRecobHit(hit, detProps));
             MCHit mcHit(hepEvdHit.getPosition(), mcParticle->PdgCode(), hepEvdHit.getEnergy());
             mcHit.setDim(hepEvdHit.getDim());
             mcHit.setHitType(hepEvdHit.getHitType());
@@ -283,6 +296,11 @@ static void showMCTruth(const art::Event &evt, const std::string mcTruthLabel) {
         throw cet::exception("HepEVD") << "Failed to get simb::MCTruth data product." << std::endl;
     }
     art::fill_ptr_vector(mcTruthVector, mcTruthHandle);
+
+    if (mcTruthVector.empty()) {
+        hepEVDLog("No simb::MCTruth in the event, not setting the MC truth string.");
+        return;
+    }
 
     // Now, we can build up a string to show the interaction as a string:
     //   - \nu_e (3.1 GeV) -> e- (0.51 GeV) + p ...
@@ -323,7 +341,8 @@ static Particle addParticle(const art::Ptr<recob::PFParticle> &pfp,
                             const std::vector<art::Ptr<recob::SpacePoint>> &spacePoints,
                             const std::vector<art::Ptr<recob::Cluster>> &clusters,
                             const std::vector<art::Ptr<recob::Vertex>> &vertices,
-                            const art::FindManyP<recob::Hit> &clusterHitAssoc, const std::string label = "") {
+                            const art::FindManyP<recob::Hit> &clusterHitAssoc,
+                            const detinfo::DetectorPropertiesData &detProps, const std::string label = "") {
 
     Hits hits;
 
@@ -333,8 +352,12 @@ static Particle addParticle(const art::Ptr<recob::PFParticle> &pfp,
         std::vector<art::Ptr<recob::Hit>> clusterHits(clusterHitAssoc.at(cluster.key()));
 
         for (const auto &hit : clusterHits) {
-            const auto hepEvdHit(getHitFromRecobHit(hit));
-            recoHitToEvdHit.insert({hit, hepEvdHit.getId()});
+            auto hepEvdHit(getHitFromRecobHit(hit, detProps));
+
+            if (!label.empty())
+                hepEvdHit.setLabel(label);
+
+            recoHitToEvdHit[hit] = hepEvdHit.getId();
             hits.push_back(hepEvdHit);
         }
     }
@@ -350,7 +373,10 @@ static Particle addParticle(const art::Ptr<recob::PFParticle> &pfp,
         Hit hepEvdHit(Position({x, y, z}), 0.f);
         hepEvdHit.setDim(HitDimension::THREE_D);
 
-        spacePointToEvdHit.insert({spacePoint, hepEvdHit.getId()});
+        if (!label.empty())
+            hepEvdHit.setLabel(label);
+
+        spacePointToEvdHit[spacePoint] = hepEvdHit.getId();
         hits.push_back(hepEvdHit);
     }
 
@@ -399,7 +425,6 @@ static void addPFPs(const art::Event &evt, const std::string pfpModuleLabel, con
     // TODO: Consider adding a setup command, maybe one the builds on top of isServerInitialised.
     // It could setup some of these global variables and quit out if not available.
     auto const detProps = art::ServiceHandle<detinfo::DetectorPropertiesService const>()->DataFor(evt);
-    hepEVDDetProps = &detProps;
 
     Particles particles;
     std::map<const art::Ptr<recob::PFParticle>, size_t> pfpToParticleMap;
@@ -448,7 +473,7 @@ static void addPFPs(const art::Event &evt, const std::string pfpModuleLabel, con
         const std::vector<art::Ptr<recob::Cluster>> &clusters(pfpClusterAssoc.at(pfp.key()));
         const std::vector<art::Ptr<recob::Vertex>> &vertices(vertexAssoc.at(pfp.key()));
 
-        const auto particle = addParticle(pfp, pfpSpacePoints, clusters, vertices, clusterHitAssoc, label);
+        const auto particle = addParticle(pfp, pfpSpacePoints, clusters, vertices, clusterHitAssoc, detProps, label);
         particles.push_back(particle);
         pfpToParticleMap.insert({pfp, particles.size() - 1});
     }
@@ -459,14 +484,18 @@ static void addPFPs(const art::Event &evt, const std::string pfpModuleLabel, con
         if (childToParentPair.first == childToParentPair.second) {
             continue;
         }
-        const auto childPfp(pfpMap[childToParentPair.first]);
-        const auto parentPfp(pfpMap[childToParentPair.second]);
 
-        if (childPfp->IsPrimary())
-            continue; // Skip primary particles, as they have no parent.
+        // Skip anything without a parent in this collection. This covers
+        // primary particles (whose parent is kPFParticlePrimary), as well as
+        // any parent that is missing from the collection.
+        const auto childIt(pfpMap.find(childToParentPair.first));
+        const auto parentIt(pfpMap.find(childToParentPair.second));
 
-        const auto childParticleIndex(pfpToParticleMap[childPfp]);
-        const auto parentParticleIndex(pfpToParticleMap[parentPfp]);
+        if (childIt == pfpMap.end() || parentIt == pfpMap.end() || childIt->second->IsPrimary())
+            continue;
+
+        const auto childParticleIndex(pfpToParticleMap.at(childIt->second));
+        const auto parentParticleIndex(pfpToParticleMap.at(parentIt->second));
 
         particles[parentParticleIndex].addChild(particles[childParticleIndex].getID());
         particles[childParticleIndex].setParentID(particles[parentParticleIndex].getID());

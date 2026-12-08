@@ -10,28 +10,24 @@ NC='\033[0m' # No Colour
 
 EXTERN_PATH="include/extern"
 
-HTTPLIB_URL="https://raw.githubusercontent.com/yhirose/cpp-httplib/master/httplib.h"
+HTTPLIB_VERSION="0.70.0"
+HTTPLIB_URL="https://raw.githubusercontent.com/yhirose/cpp-httplib/v${HTTPLIB_VERSION}/httplib.h"
 HTTPLIB_FILE_PATH="${EXTERN_PATH}/httplib.h"
 
-JSON_URL="https://raw.githubusercontent.com/nlohmann/json/develop/single_include/nlohmann/json.hpp"
+JSON_VERSION="3.12.0"
+JSON_URL="https://raw.githubusercontent.com/nlohmann/json/v${JSON_VERSION}/single_include/nlohmann/json.hpp"
 JSON_PATH="${EXTERN_PATH}/json.hpp"
-
-RAPIDJSON_VERSION="1.1.0"
-RAPIDJSON_URL="https://github.com/Tencent/rapidjson/archive/refs/tags/v${RAPIDJSON_VERSION}.tar.gz"
-RAPIDJSON_PATH="${EXTERN_PATH}/rapidjson"
 
 JS_LIBS=(
     "https://cdn.tailwindcss.com/3.4.17"
     "https://cdn.jsdelivr.net/npm/daisyui@4.12.23/dist/full.min.css"
     "https://cdn.jsdelivr.net/npm/theme-change@3.0.4/index.js"
-    "https://ga.jspm.io/npm:es-module-shims@2.8.2/dist/es-module-shims.js"
-    "https://cdn.jsdelivr.net/npm/katex@0.18.1/dist/katex.js"
+    "https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.js"
 )
 JS_LIB_NAMES=(
     "tailwindcss.js"
     "daisyui.css"
     "theme-change.js"
-    "es-module-shims.js"
     "katex.js"
 )
 JS_PATH="web/vendor"
@@ -39,7 +35,7 @@ JS_PATH="web/vendor"
 # Three.js is fairly large (about 350 MB).
 # So, two options: Dynamically load it from a CDN, or download it.
 # Basically trading a slight delay for a large file size.
-THREEJS_VERSION="185"
+THREEJS_VERSION="187"
 THREEJS_URL="https://github.com/mrdoob/three.js/archive/refs/tags/r${THREEJS_VERSION}.tar.gz"
 DOWNLOAD_THREEJS=false
 PATCH_THREEJS=false
@@ -152,21 +148,6 @@ LogMessage "Getting json.hpp..."
 RunAndCheck "wget ${JSON_URL} -O ${JSON_PATH} " \
     "Failed to download json.hpp!" \
     "ERR"
-
-LogMessage "Getting RapidJSON headers..."
-RunAndCheck "wget ${RAPIDJSON_URL} -O ${EXTERN_PATH}/rapidjson_v${RAPIDJSON_VERSION}.tar.gz" \
-    "Failed to download RapidJSON tarball!" \
-    "ERR"
-RunAndCheck "mkdir -p ${RAPIDJSON_PATH}" \
-    "Failed to make RapidJSON directory!" \
-    "ERR"
-RunAndCheck "tar -xzf ${EXTERN_PATH}/rapidjson_v${RAPIDJSON_VERSION}.tar.gz -C ${RAPIDJSON_PATH} --strip-components=3 rapidjson-${RAPIDJSON_VERSION}/include/rapidjson" \
-    "Failed to extract RapidJSON headers!" \
-    "ERR"
-RunAndCheck "rm ${EXTERN_PATH}/rapidjson_v${RAPIDJSON_VERSION}.tar.gz" \
-    "Failed to remove RapidJSON tarball!" \
-    "WARN"
-LogMessage "RapidJSON headers placed in ${RAPIDJSON_PATH}"
 
 LogMessage "Getting JS libs..."
 for i in "${!JS_LIBS[@]}"; do

@@ -1,6 +1,10 @@
 #include "hep_evd.h"
 
+#include <array>
+#include <iostream>
+#include <map>
 #include <random>
+#include <string>
 
 int main(void) {
 
@@ -92,7 +96,7 @@ int main(void) {
         return 1;
     }
     if (!postData("/mcHits", mcHits)) {
-        std::cout << "Error posting hits" << std::endl;
+        std::cout << "Error posting MC hits" << std::endl;
         return 1;
     }
     if (!postData("/geometry", vols)) {

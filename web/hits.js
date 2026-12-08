@@ -4,11 +4,9 @@
 
 import * as THREE from "three";
 import { Lut } from "three/addons/math/Lut.js";
-import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 
-import * as BufferGeometryUtils from "three/addons/utils/BufferGeometryUtils.js";
 import {
   addColourMap,
   getCategoricalLutConf,
@@ -42,7 +40,9 @@ export function drawHits(
 
   // Check if we are using colour, and set it up if we are.
   let usingColour = hitColours.length === hits.length;
-  let usingLut = typeof hitColours[0] === "number";
+  // Numeric colours go through the colour map, anything else (e.g. "Grey")
+  // is used as a colour directly.
+  let usingLut = hitColours.some((colour) => typeof colour === "number");
 
   const colourLut = new Lut("cooltowarm", 10);
   addColourMap(colourLut, lutConfig.name, lutConfig.size);
@@ -51,6 +51,7 @@ export function drawHits(
     let minColourValue = Infinity;
     let maxColourValue = Number.NEGATIVE_INFINITY;
     hitColours.forEach((value) => {
+      if (typeof value !== "number") return;
       if (value < minColourValue) minColourValue = value;
       if (value > maxColourValue) maxColourValue = value;
     });
@@ -63,24 +64,23 @@ export function drawHits(
   }
 
   // Group the hits based on their hit width, then we can draw them.
-  const groupedHits = hits.reduce((acc, hit) => {
-    const width = hit.width ?? { x: 1, y: 1, z: 1 };
+  // The colours are grouped alongside, so each hit keeps its own colour.
+  const groupedHits = new Map();
+  const round = (num) => Math.round(num * 10) / 10;
 
-    // Round to 1 decimal place.
-    const round = (num) => Math.round(num * 10) / 10;
+  hits.forEach((hit, index) => {
+    const width = hit.width ?? { x: 1, y: 1, z: 1 };
     const key = `${round(width.x)},${round(width.y)},${round(width.z)}`;
 
-    if (!acc[key]) {
-      acc[key] = [hit];
-    } else {
-      acc[key].push(hit);
-    }
+    if (!groupedHits.has(key)) groupedHits.set(key, { hits: [], colours: [] });
 
-    return acc;
-  }, {});
+    const hitGroup = groupedHits.get(key);
+    hitGroup.hits.push(hit);
+    hitGroup.colours.push(hitColours[index]);
+  });
 
   // Start building the mesh.
-  const renderHits = (hits) => {
+  const renderHits = (hits, colours) => {
     const hitSize = hitConfig.hitSize;
     const hitWidth = hits[0].width ?? { x: 0, y: 0, z: 0 };
     const hitGeometry = new THREE.BoxGeometry(
@@ -88,7 +88,6 @@ export function drawHits(
       Math.max(hitWidth.y, hitSize),
       Math.max(hitWidth.z, hitSize),
     );
-    const dummyObject = new THREE.Object3D();
     const hitMaterial = hitConfig.materialHit ?? materialHit;
     const hitMesh = new THREE.InstancedMesh(
       hitGeometry,
@@ -107,10 +106,10 @@ export function drawHits(
 
       if (hit.colour !== undefined && hit.colour !== "") {
         hitColour.set(hit.colour);
-      } else if (usingColour && usingLut) {
-        hitColour.copy(colourLut.getColor(hitColours[index]));
-      } else if (usingColour && !usingLut) {
-        hitColour.set(hitColours[index]);
+      } else if (usingColour && typeof colours[index] === "number") {
+        hitColour.copy(colourLut.getColor(colours[index]));
+      } else if (usingColour && colours[index] !== undefined) {
+        hitColour.set(colours[index]);
       } else {
         hitColour.set(0x808080);
       }
@@ -123,12 +122,15 @@ export function drawHits(
     hitMesh.matrixAutoUpdate = false;
     hitMesh.renderOrder = hitConfig.renderOrder ?? 0;
 
+    // Store the hits, so an instance ID can be mapped back to its hit.
+    hitMesh.userData.hits = hits;
+
     group.add(hitMesh);
   };
 
   // Finally, go over the grouped hits and draw them.
-  Object.keys(groupedHits).forEach((key) => {
-    renderHits(groupedHits[key]);
+  groupedHits.forEach((hitGroup) => {
+    renderHits(hitGroup.hits, hitGroup.colours);
   });
 }
 
@@ -162,12 +164,13 @@ export function drawParticles(
   const hits = activeParticles.map((particle) => {
     return particle.hits;
   });
-  particleDataState.activelyDrawnHits = hits.flat();
 
   let lutToUse = getCategoricalLutConf();
   const filteredActiveHitProps = Array.from(activeHitProps).filter(
     (p) => p != BUTTON_ID.All,
   );
+
+  const newestFirstHitProps = [...filteredActiveHitProps].reverse();
 
   // Swap to a continuous LUT if we have active hit properties.
   if (filteredActiveHitProps.length > 0) {
@@ -189,11 +192,10 @@ export function drawParticles(
         return "Grey";
       }
       if (filteredActiveHitProps.length > 0) {
-        return Array.from(filteredActiveHitProps)
-          .reverse()
-          .map((prop) => {
-            return hitPropMap.get(hit.id).get(prop);
-          })[0];
+        // Use the most recently picked property that this hit has.
+        const hitProps = hitPropMap.get(hit.id);
+        const prop = newestFirstHitProps.find((p) => hitProps.has(p));
+        return prop !== undefined ? hitProps.get(prop) : "Grey";
       }
 
       return colourLut.getColor(
@@ -204,11 +206,6 @@ export function drawParticles(
 
   // Set the hit config material to the particle material.
   hitConfig.materialHit = hitConfig.materialParticle ?? materialParticle;
-
-  // Also update the hit opacity if we are highlighting particles.
-  if (particleDataState.highlightTargets.size > 0) {
-    hitConfig.materialHit.opacity = 0.75;
-  }
 
   // We can now finally draw the hits.
   drawHits(group, hits.flat(), particleColours, hitConfig, lutToUse);
@@ -222,6 +219,12 @@ export function drawParticles(
   }
 }
 
+// The track line width is in pixels, so keep the material's resolution in
+// step with the window. Registered once, rather than on every draw.
+window.addEventListener("resize", () => {
+  trackLineMaterial.resolution.set(window.innerWidth, window.innerHeight);
+});
+
 /**
  * Draws tracks on a given group element.
  *
@@ -230,11 +233,6 @@ export function drawParticles(
  */
 export function drawTracks(group, particles) {
   if (particles.length === 0) return;
-
-  // Handle window resize for line width
-  window.addEventListener("resize", () => {
-    trackLineMaterial.resolution.set(window.innerWidth, window.innerHeight);
-  });
 
   // First approach: create segments that can be combined
   const allPositions = [];

@@ -85,26 +85,30 @@ export class HitDataState {
     let newHits = new Set();
     const newHitColours = [];
 
+    // The active properties, newest first. Built once, not once per hit.
+    const activeProps = Array.from(this.activeProps)
+      .reverse()
+      .filter((prop) => prop !== BUTTON_ID.All);
+
     this.allHits.forEach((hit) => {
       // Skip if hit type is not active
       if (!hitTypeState.checkHitType(hit)) return;
 
       // Otherwise, add it if it matches the active properties
-      Array.from(this.activeProps)
-        .reverse()
-        .filter((prop) => prop !== BUTTON_ID.All)
-        .forEach((prop) => {
-          const propName = typeof prop === "string" ? prop : prop.args[0];
-          const propFunc = typeof prop === "string" ? null : prop.func;
-          if (!this.props.get(hit.id)) return;
-          if (newHits.has(hit)) return;
+      const hitProps = this.props.get(hit.id);
 
-          if (propFunc && !propFunc(prop.args, this.props.get(hit.id))) return;
-          else if (!this.props.get(hit.id).has(propName)) return;
+      activeProps.forEach((prop) => {
+        const propName = typeof prop === "string" ? prop : prop.args[0];
+        const propFunc = typeof prop === "string" ? null : prop.func;
+        if (!hitProps) return;
+        if (newHits.has(hit)) return;
 
-          newHits.add(hit);
-          newHitColours.push(this.props.get(hit.id).get(propName));
-        });
+        if (propFunc && !propFunc(prop.args, hitProps)) return;
+        else if (!hitProps.has(propName)) return;
+
+        newHits.add(hit);
+        newHitColours.push(hitProps.get(propName));
+      });
 
       // If we've added the hit, we're done.
       if (newHits.has(hit)) return;

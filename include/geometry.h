@@ -13,6 +13,7 @@
 using json = nlohmann::json;
 
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <variant>
 #include <vector>
@@ -65,7 +66,7 @@ class BoxVolume {
 
   private:
     Position m_position;
-    double m_xWidth, m_yWidth, m_zWidth;
+    double m_xWidth = 0.0, m_yWidth = 0.0, m_zWidth = 0.0;
     double opacity = 1.0;
     std::string colour = "";
 };
@@ -74,7 +75,7 @@ class BoxVolume {
 class CylinderVolume {
   public:
     static const VolumeType volumeType = CYLINDER;
-    static const int ARG_COUNT = 3;
+    static const int ARG_COUNT = 2;
 
     CylinderVolume() {}
     CylinderVolume(const Position &pos, double radius, double height)
@@ -102,7 +103,7 @@ class CylinderVolume {
 
   private:
     Position m_position;
-    double m_radius, m_height;
+    double m_radius = 0.0, m_height = 0.0;
 };
 
 // Trapezoid volume...
@@ -188,10 +189,10 @@ using Volumes = std::vector<AllVolumes>;
 using VolumeMap = std::vector<std::pair<VolumeType, std::vector<double>>>;
 
 // Define the required JSON formatters for the detector geometry volumes.
-inline static void to_json(json &j, const AllVolumes &volumes) {
+inline void to_json(json &j, const AllVolumes &volumes) {
     std::visit([&j](const auto &vol) { j = vol; }, volumes);
 }
-inline static void to_json(json &j, const Volumes &volumes) {
+inline void to_json(json &j, const Volumes &volumes) {
 
     if (volumes.size() == 0) {
         j = json::array();
@@ -203,7 +204,7 @@ inline static void to_json(json &j, const Volumes &volumes) {
 }
 
 // Parse the vector of Detector volumes...
-inline static void from_json(const json &j, Volumes &vols) {
+inline void from_json(const json &j, Volumes &vols) {
     if (!j.is_array())
         throw std::invalid_argument("Volumes must be an array!");
 
@@ -211,11 +212,18 @@ inline static void from_json(const json &j, Volumes &vols) {
         VolumeType type = vol.at("volumeType").get<VolumeType>();
 
         switch (type) {
-        case BOX: {
-            BoxVolume boxVolume(vol);
-            vols.push_back(boxVolume);
+        case BOX:
+            vols.emplace_back(std::in_place_type<BoxVolume>, vol.get<BoxVolume>());
             break;
-        }
+        case CYLINDER:
+            vols.emplace_back(std::in_place_type<CylinderVolume>, vol.get<CylinderVolume>());
+            break;
+        case TRAPEZOID:
+            vols.emplace_back(std::in_place_type<TrapezoidVolume>, vol.get<TrapezoidVolume>());
+            break;
+        case RECTANGLE2D:
+            vols.emplace_back(std::in_place_type<Rectangle2DVolume>, vol.get<Rectangle2DVolume>());
+            break;
         default:
             throw std::invalid_argument("Unknown volume type given!");
         }
@@ -228,11 +236,11 @@ class DetectorGeometry {
 
   public:
     DetectorGeometry() : m_volumes({}) {}
-    DetectorGeometry(Volumes &vols) : m_volumes(vols) {}
+    DetectorGeometry(const Volumes &vols) : m_volumes(vols) {}
 
     ~DetectorGeometry() { this->m_volumes.clear(); }
 
-    DetectorGeometry(VolumeMap &volumeMap) {
+    DetectorGeometry(const VolumeMap &volumeMap) {
         for (const auto &volume : volumeMap) {
 
             std::vector<double> params = volume.second;
@@ -261,7 +269,7 @@ class DetectorGeometry {
         }
     }
 
-    int size() { return this->m_volumes.size(); }
+    int size() const { return this->m_volumes.size(); }
     void clear() { return this->m_volumes.clear(); }
 
     // Define to/from_json.

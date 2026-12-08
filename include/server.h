@@ -17,30 +17,33 @@
 #include "state.h"
 #include "utils.h"
 
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
+#include <mutex>
+#include <set>
+#include <shared_mutex>
 
 #include "extern/json.hpp"
 using json = nlohmann::json;
 
 #include "extern/httplib.h"
-#include "extern/rapidjson/stringbuffer.h"
-#include "extern/rapidjson/writer.h"
 
 namespace HepEVD {
 
 class HepEVDServer {
   public:
-    HepEVDServer() : m_geometry({}), m_eventStates() {}
+    HepEVDServer() : m_geometry(), m_eventStates() {
+        m_eventStates[m_currentState] = EventState("Initial", {}, {}, {}, {}, {}, "");
+    }
     HepEVDServer(const DetectorGeometry &geo, const Hits &hits = {}, const MCHits &mc = {})
         : m_geometry(geo), m_eventStates() {
-        m_currentState = 0;
         m_eventStates[m_currentState] = EventState("Initial", {}, hits, mc, {}, {}, "");
     }
     HepEVDServer(std::string name, const DetectorGeometry &geo = {}, const Hits &hits = {}, const MCHits &mc = {})
         : m_geometry(geo), m_eventStates() {
-        m_currentState = 0;
         m_eventStates[m_currentState] = EventState(name, {}, hits, mc, {}, {}, "");
     }
 
@@ -94,7 +97,7 @@ class HepEVDServer {
         }
     }
     void nextEventState() {
-        if (this->m_currentState < this->m_eventStates.size() - 1)
+        if (this->m_currentState + 1 < this->m_eventStates.size())
             this->m_currentState++;
     }
     void previousEventState() {
@@ -115,78 +118,43 @@ class HepEVDServer {
     // Pass over the required event information.
     // TODO: Verify the information passed over.
     bool addHits(const Hits &inputHits) {
-
-        if (this->getState()->m_hits.size() == 0) {
-            this->getState()->m_hits = inputHits;
-            return true;
-        }
-
-        Hits newHits = this->getState()->m_hits;
-        newHits.insert(newHits.end(), inputHits.begin(), inputHits.end());
-        this->getState()->m_hits = newHits;
-
+        auto &hits = this->getState()->m_hits;
+        hits.insert(hits.end(), inputHits.begin(), inputHits.end());
+        this->getState()->invalidateHitCache();
         return true;
     }
     Hits getHits() { return this->getState()->m_hits; }
 
     // Look up a hit that was already added (directly, or via a Particle) by its ID,
     // so callers can attach properties to it after the fact without holding a pointer.
+    // The returned pointer is only valid until hits or particles are next added.
     Hit *getHitById(const std::string &id) { return this->getState()->getHitById(id); }
 
     bool addMarkers(const Markers &inputMarkers) {
-
-        if (this->getState()->m_markers.size() == 0) {
-            this->getState()->m_markers = inputMarkers;
-            return true;
-        }
-
-        Markers newMarkers = this->getState()->m_markers;
-        newMarkers.insert(newMarkers.end(), inputMarkers.begin(), inputMarkers.end());
-        this->getState()->m_markers = newMarkers;
-
+        auto &markers = this->getState()->m_markers;
+        markers.insert(markers.end(), inputMarkers.begin(), inputMarkers.end());
         return true;
     }
     Markers getMarkers() { return this->getState()->m_markers; }
 
-    bool addImages(const Images &images) {
-
-        if (this->getState()->m_images.size() == 0) {
-            this->getState()->m_images = images;
-            return true;
-        }
-
-        Images newImages = this->getState()->m_images;
-        newImages.insert(newImages.end(), images.begin(), images.end());
-        this->getState()->m_images = newImages;
-
+    bool addImages(const Images &inputImages) {
+        auto &images = this->getState()->m_images;
+        images.insert(images.end(), inputImages.begin(), inputImages.end());
         return true;
     }
     Images getImages() { return this->getState()->m_images; }
 
     bool addParticles(const Particles &inputParticles) {
-        if (this->getState()->m_particles.size() == 0) {
-            this->getState()->m_particles = inputParticles;
-            return true;
-        }
-
-        Particles newParticles = this->getState()->m_particles;
-        newParticles.insert(newParticles.end(), inputParticles.begin(), inputParticles.end());
-        this->getState()->m_particles = newParticles;
-
+        auto &particles = this->getState()->m_particles;
+        particles.insert(particles.end(), inputParticles.begin(), inputParticles.end());
+        this->getState()->invalidateHitCache();
         return true;
     }
     Particles getParticles() { return this->getState()->m_particles; }
 
     bool addMCHits(const MCHits &inputMCHits) {
-        if (this->getState()->m_mcHits.size() == 0) {
-            this->getState()->m_mcHits = inputMCHits;
-            return true;
-        }
-
-        MCHits newHits = this->getState()->m_mcHits;
-        newHits.insert(newHits.end(), inputMCHits.begin(), inputMCHits.end());
-        this->getState()->m_mcHits = newHits;
-
+        auto &mcHits = this->getState()->m_mcHits;
+        mcHits.insert(mcHits.end(), inputMCHits.begin(), inputMCHits.end());
         return true;
     }
     MCHits getMCHits() { return this->getState()->m_mcHits; }
@@ -197,143 +165,190 @@ class HepEVDServer {
     // If there is multiple MC truths that aren't the same, either return the current one,
     // or return an empty string.
     // However, if there is just one in a single event state, just assume that's the one.
-    std::string getMCTruth() {
+    std::string getMCTruth() const {
         std::set<std::string> truths;
 
-        for (auto &state : this->m_eventStates) {
+        for (const auto &state : this->m_eventStates) {
             if (state.second.m_mcTruth.size() > 0)
                 truths.insert(state.second.m_mcTruth);
         }
 
         if (truths.size() == 1)
-            return truths.begin()->c_str();
+            return *truths.begin();
 
         if (truths.size() > 1)
-            return this->getState()->m_mcTruth;
+            return this->currentState().m_mcTruth;
 
         return "";
     }
 
   private:
+    // Read-only access to the current state, which never inserts into the map
+    // (unlike getState()), so is safe to use under a shared lock.
+    const EventState &currentState() const { return this->m_eventStates.at(this->m_currentState); }
+
+    // Register the HTTP endpoints. Only done once per server, as httplib
+    // appends handlers rather than replacing them.
+    void registerRoutes();
+
+    // Serialise a whole event state, for the web UI. This is used both for the
+    // /state endpoint and the files from /writeOutAllStates, so the two always
+    // match. Hits use the columnar hit table form, as they are by far the
+    // largest part (see writeHitTable).
+    std::string stateJson(const EventState &state) const {
+        JsonWriter writer;
+
+        // If the state has no MC truth of its own, fall back to the event wide one.
+        const std::string mcTruth = state.m_mcTruth.empty() ? this->getMCTruth() : state.m_mcTruth;
+
+        // Markers and images are small, so use their existing JSON output.
+        const std::string markers = json(state.m_markers).dump();
+        const std::string images = json(state.m_images).dump();
+
+        writer.startObject();
+
+        writer.key("name");
+        writer.string(state.m_name);
+        writer.key("mcTruth");
+        writer.string(mcTruth);
+
+        writer.key("hits");
+        writeHitTable<Hit>(writer, state.m_hits);
+        writer.key("mcHits");
+        writeHitTable<MCHit>(writer, state.m_mcHits);
+        writer.key("particles");
+        writeParticleTable(writer, state.m_particles);
+
+        writer.key("markers");
+        writer.raw(markers);
+        writer.key("images");
+        writer.raw(images);
+
+        writer.endObject();
+
+        return writer.take();
+    }
+
     httplib::Server m_server;
+    bool m_routesRegistered = false;
+
+    // Guards all event state + geometry access from the HTTP handlers, which
+    // httplib runs concurrently on a thread pool. GET handlers take a shared
+    // lock, anything that mutates takes an exclusive lock.
+    mutable std::shared_mutex m_mutex;
 
     DetectorGeometry m_geometry;
-    unsigned int m_currentState;
+    unsigned int m_currentState = 0;
     EventStates m_eventStates;
     GUIConfig m_config;
 };
 
-// Run the actual server, spinning up the API endpoints and serving the
-// HTML/JS required for the event display.
-inline void HepEVDServer::startServer() {
+inline void HepEVDServer::registerRoutes() {
     using namespace httplib;
+    using ReadLock = std::shared_lock<std::shared_mutex>;
+    using WriteLock = std::unique_lock<std::shared_mutex>;
 
-    const char *noDisplay = std::getenv("HEP_EVD_NO_DISPLAY");
-    if (noDisplay && std::string(noDisplay) == "1")
+    if (this->m_routesRegistered)
         return;
+    this->m_routesRegistered = true;
 
-    // Every endpoint has two parts:
-    // 1. Get: Access the data.
-    // 2. Post: Update the data.
+    // The web UI reads the whole current state (hits, MC hits, particles,
+    // markers, images and MC truth) in one go, from /state. Each type of data
+    // can then be added with a POST to its own endpoint.
+    this->m_server.Get("/state", [this](const Request &, Response &res) {
+        ReadLock lock(this->m_mutex);
+        res.set_content(this->stateJson(this->currentState()), "application/json");
+    });
 
     // First, the actual event hits.
-    this->m_server.Get("/hits", [&](const Request &, Response &res) {
-        const std::string hitJson = parallel_to_json_array<Hits>(this->getHits());
-        res.set_content(hitJson, "application/json");
-    });
-    this->m_server.Post("/hits", [&](const Request &req, Response &res) {
+    this->m_server.Post("/hits", [this](const Request &req, Response &res) {
         try {
-            this->addHits(json::parse(req.body));
+            const Hits hits = json::parse(req.body);
+            WriteLock lock(this->m_mutex);
+            this->addHits(hits);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
 
     // Next, the MC truth hits.
-    this->m_server.Get("/mcHits", [&](const Request &, Response &res) {
-        res.set_content(json(this->getMCHits()).dump(), "application/json");
-    });
-    this->m_server.Post("/mcHits", [&](const Request &req, Response &res) {
+    this->m_server.Post("/mcHits", [this](const Request &req, Response &res) {
         try {
-            this->addMCHits(json::parse(req.body));
+            const MCHits mcHits = json::parse(req.body);
+            WriteLock lock(this->m_mutex);
+            this->addMCHits(mcHits);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
 
     // And the MC truth information.
-    this->m_server.Get("/mcTruth",
-                       [&](const Request &, Response &res) { res.set_content(this->getMCTruth(), "text/plain"); });
+    this->m_server.Get("/mcTruth", [this](const Request &, Response &res) {
+        ReadLock lock(this->m_mutex);
+        res.set_content(this->getMCTruth(), "text/plain");
+    });
 
     // Then any actual particles.
-    this->m_server.Get("/particles", [&](const Request &, Response &res) {
-        const auto particleJson = parallel_to_json_array<Particles>(this->getParticles());
-        res.set_content(particleJson, "application/json");
-    });
-    this->m_server.Post("/particles", [&](const Request &req, Response &res) {
+    this->m_server.Post("/particles", [this](const Request &req, Response &res) {
         try {
-            this->addParticles(json::parse(req.body));
+            const Particles particles = json::parse(req.body);
+            WriteLock lock(this->m_mutex);
+            this->addParticles(particles);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
 
     // Then, any markers (points, lines, rings, etc.)
-    this->m_server.Get("/markers", [&](const Request &, Response &res) {
-        res.set_content(json(this->getMarkers()).dump(), "application/json");
-    });
-    this->m_server.Post("/markers", [&](const Request &req, Response &res) {
+    this->m_server.Post("/markers", [this](const Request &req, Response &res) {
         try {
-            this->addMarkers(json::parse(req.body));
+            const Markers markers = json::parse(req.body);
+            WriteLock lock(this->m_mutex);
+            this->addMarkers(markers);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
 
     // Any supplied raw images
-    this->m_server.Get("/images", [&](const Request &, Response &res) {
-        res.set_content(json(this->getImages()).dump(), "application/json");
-    });
-    this->m_server.Post("/images", [&](const Request &req, Response &res) {
+    this->m_server.Post("/images", [this](const Request &req, Response &res) {
         try {
-            this->addImages(json::parse(req.body));
+            const Images images = json::parse(req.body);
+            WriteLock lock(this->m_mutex);
+            this->addImages(images);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
 
     // Finally, the detector geometry.
-    this->m_server.Get("/geometry", [&](const Request &, Response &res) {
+    this->m_server.Get("/geometry", [this](const Request &, Response &res) {
+        ReadLock lock(this->m_mutex);
         res.set_content(json(this->m_geometry).dump(), "application/json");
     });
-    this->m_server.Post("/geometry", [&](const Request &req, Response &res) {
+    this->m_server.Post("/geometry", [this](const Request &req, Response &res) {
         try {
             Volumes vols(json::parse(req.body));
+            WriteLock lock(this->m_mutex);
             this->m_geometry = DetectorGeometry(vols);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
 
-    // Add a top level, dump everything endpoint.
-    this->m_server.Get("/stateToJson", [&](const Request &, Response &res) {
-        json output;
-        output["detectorGeometry"] = this->m_geometry;
-        output["hits"] = this->getHits();
-        output["mcHits"] = this->getMCHits();
-        output["particles"] = this->getParticles();
-        output["markers"] = this->getMarkers();
-        output["stateInfo"] = *this->getState();
-        output["config"] = *this->getConfig();
-        res.set_content(output.dump(4), "application/json");
-    });
-    this->m_server.Get("/writeOutAllStates", [&](const Request &, Response &res) {
+    this->m_server.Get("/writeOutAllStates", [this](const Request &, Response &res) {
         // This is very different to the rest of the endpoints, as it needs to
         // write out JSON files for each state, rather than just returning the
         // data.
@@ -350,15 +365,9 @@ inline void HepEVDServer::startServer() {
         //      The blank string can be filled in later, if needed,
         //      with individual URLs to the state files.
         // 2. A file for each state, containing the full state information.
+        ReadLock lock(this->m_mutex);
 
-        // Populate the top level file.
-        json infoFile;
-        infoFile["detectorGeometry"] = this->m_geometry;
-        infoFile["config"] = *this->getConfig();
-        infoFile["stateInfo"] = *this->getState();
-
-        // Define a lambda to produce a valid file name from a state name, which
-        // can be used in the state files.
+        // Produce a valid file name from a state name.
         auto getFileName = [](const int i, const std::string &name) {
             std::string formattedName = name;
 
@@ -366,27 +375,37 @@ inline void HepEVDServer::startServer() {
             std::replace(formattedName.begin(), formattedName.end(), ' ', '_');
 
             // Remove any non-alphanumeric characters.
+            // Cast to unsigned char, as std::isalnum is undefined for negative values.
             formattedName.erase(std::remove_if(formattedName.begin(), formattedName.end(),
-                                               [](char c) { return !std::isalnum(c) && c != '_'; }),
+                                               [](unsigned char c) { return !std::isalnum(c) && c != '_'; }),
                                 formattedName.end());
 
             return std::to_string(i) + "_" + formattedName + ".json";
         };
 
+        // Populate the top level file.
+        json infoFile;
+        infoFile["detectorGeometry"] = this->m_geometry;
+        infoFile["config"] = this->m_config;
+        infoFile["stateInfo"] = this->currentState();
+        infoFile["states"] = json::array();
+
+        // Write out a file per non-empty state, using the same index for both
+        // the file on disk and the entry in the top level file.
         int numberOfStates(0);
 
-        for (auto &state : this->m_eventStates) {
+        for (const auto &idStatePair : this->m_eventStates) {
+            const EventState &state = idStatePair.second;
 
-            if (state.second.isEmpty())
+            if (state.isEmpty())
                 continue;
 
-            json nameUrlPair({{"name", state.second.m_name},
-                              {
-                                  "url",
-                                  "",
-                              },
-                              {"file_name", getFileName(numberOfStates, state.second.m_name)}});
-            infoFile["states"].push_back(nameUrlPair);
+            const std::string fileName = getFileName(numberOfStates, state.m_name);
+            infoFile["states"].push_back({{"name", state.m_name}, {"url", ""}, {"file_name", fileName}});
+
+            std::ofstream stateFileOut(fileName);
+            stateFileOut << this->stateJson(state);
+
             ++numberOfStates;
         }
 
@@ -399,98 +418,130 @@ inline void HepEVDServer::startServer() {
         std::ofstream infoFileOut("eventDisplayInfo.json");
         infoFileOut << infoFile.dump(4);
 
-        // Then populate the state files...
-        for (unsigned int i = 0; i < this->m_eventStates.size(); i++) {
-            json stateFile;
-            EventState state = this->m_eventStates[i];
-
-            if (state.isEmpty())
-                continue;
-
-            stateFile["name"] = state.m_name;
-            stateFile["hits"] = state.m_hits;
-            stateFile["mcHits"] = state.m_mcHits;
-            stateFile["particles"] = state.m_particles;
-            stateFile["markers"] = state.m_markers;
-            stateFile["mcTruth"] = state.m_mcTruth;
-
-            std::string formattedName = state.m_name;
-
-            // Replace any spaces with underscores.
-            std::replace(formattedName.begin(), formattedName.end(), ' ', '_');
-
-            // Remove any non-alphanumeric characters.
-            formattedName.erase(std::remove_if(formattedName.begin(), formattedName.end(),
-                                               [](char c) { return !std::isalnum(c) && c != '_'; }),
-                                formattedName.end());
-
-            std::ofstream stateFileOut(std::to_string(i) + "_" + formattedName + ".json");
-            stateFileOut << stateFile.dump();
-        }
-
         // Alert the user to the files being written out.
         const auto currentDir = getCWD();
         res.set_content("Wrote out event display state files to " + currentDir, "text/plain");
     });
 
     // State controls...
-    this->m_server.Get("/allStateInfo", [&](const Request &, Response &res) {
+    this->m_server.Get("/allStateInfo", [this](const Request &, Response &res) {
+        ReadLock lock(this->m_mutex);
         res.set_content(json(this->m_eventStates).dump(), "application/json");
     });
-    this->m_server.Get("/stateInfo", [&](const Request &, Response &res) {
-        auto state = this->getState();
+    this->m_server.Get("/stateInfo", [this](const Request &, Response &res) {
+        ReadLock lock(this->m_mutex);
+        json stateInfo = this->currentState();
+
+        // If the current state has no MC truth of its own, fall back to the
+        // event wide one. Done on the output only, so this stays a read.
         const auto mcTruth = this->getMCTruth();
+        if (mcTruth.size() > 0 && this->currentState().m_mcTruth.size() == 0)
+            stateInfo["mcTruth"] = mcTruth;
 
-        // If the MC truth string and the MC truth in the state are different,
-        // then we need to add the MC truth to the state.
-        if (mcTruth.size() > 0 && state->m_mcTruth.size() == 0)
-            state->m_mcTruth = mcTruth;
-
-        res.set_content(json(*state).dump(), "application/json");
+        res.set_content(stateInfo.dump(), "application/json");
     });
-    this->m_server.Get("/swap/id/:id", [&](const Request &req, Response &res) {
+    this->m_server.Get("/swap/id/:id", [this](const Request &req, Response &res) {
         try {
-            this->swapEventState(std::stoi(req.path_params.at("id")));
+            const int id = std::stoi(req.path_params.at("id"));
+            WriteLock lock(this->m_mutex);
+            this->swapEventState(id);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
-    this->m_server.Get("/swap/name/:name", [&](const Request &req, Response &res) {
+    this->m_server.Get("/swap/name/:name", [this](const Request &req, Response &res) {
         try {
+            WriteLock lock(this->m_mutex);
             this->swapEventState(req.path_params.at("name"));
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
-    this->m_server.Get("/nextState", [&](const Request &, Response &res) {
+    this->m_server.Get("/nextState", [this](const Request &, Response &res) {
+        WriteLock lock(this->m_mutex);
         this->nextEventState();
         res.set_content("OK", "text/plain");
     });
-    this->m_server.Get("/previousState", [&](const Request &, Response &res) {
+    this->m_server.Get("/previousState", [this](const Request &, Response &res) {
+        WriteLock lock(this->m_mutex);
         this->previousEventState();
         res.set_content("OK", "text/plain");
     });
 
     // Management controls...
-    this->m_server.Get("/quit", [&](const Request &, Response &) { this->m_server.stop(); });
-    this->m_server.Get("/config", [&](const Request &, Response &res) {
-        res.set_content(json(*this->getConfig()).dump(), "application/json");
+    this->m_server.Get("/quit", [this](const Request &, Response &) { this->m_server.stop(); });
+    this->m_server.Get("/config", [this](const Request &, Response &res) {
+        ReadLock lock(this->m_mutex);
+        res.set_content(json(this->m_config).dump(), "application/json");
     });
 
     // Finally, mount the www folder, which contains the actual HepEVD JS code.
-    this->m_server.set_mount_point("/", WEB_FOLDER());
+    if (!this->m_server.set_mount_point("/", WEB_FOLDER()))
+        std::cerr << "HepEVD: Failed to mount web folder: " << WEB_FOLDER() << std::endl;
 
-    // Start the server.
-    // Since the port may be in use, we need to keep trying until we find one that works.
-    int port = EVD_PORT();
-    while (portInUse(port)) {
-        port++;
+#ifndef _WIN32
+    // httplib defaults to SO_REUSEPORT, which allows binding to a port that is
+    // already being listened on. Use SO_REUSEADDR instead, so that a bind to
+    // an in-use port fails and we can move on to the next one.
+    this->m_server.set_socket_options(
+        [](socket_t sock) { httplib::set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 1); });
+#endif
+}
+
+// Run the actual server, spinning up the API endpoints and serving the
+// HTML/JS required for the event display.
+inline void HepEVDServer::startServer() {
+
+    const char *noDisplay = std::getenv("HEP_EVD_NO_DISPLAY");
+    if (noDisplay && std::string(noDisplay) == "1")
+        return;
+
+    this->registerRoutes();
+
+    // Since the port may be in use, keep trying successive ports until one binds.
+    const std::string host = HOST();
+
+    // "localhost" is both 127.0.0.1 and ::1, and httplib only binds one of
+    // them, so two servers could share a port (one on each). Always use the
+    // IPv4 one, so a port in use fails to bind.
+    const std::string bindHost = host == "localhost" ? "127.0.0.1" : host;
+    const int startPort = EVD_PORT();
+    const int maxAttempts = 100;
+
+    int port = startPort;
+    bool bound = false;
+
+    for (int attempt = 0; attempt < maxAttempts; ++attempt, ++port) {
+        if (this->m_server.bind_to_port(bindHost, port)) {
+            bound = true;
+            break;
+        }
+
+        // A failed bind leaves the httplib server marked as decommissioned,
+        // which would make every later bind fail too. stop() resets that.
+        this->m_server.stop();
     }
-    std::string host = HOST();
+
+    if (!bound) {
+        std::cerr << "HepEVD: Failed to bind to " << host << " on any port in [" << startPort << ", "
+                  << startPort + maxAttempts - 1 << "]. Not starting the event display." << std::endl;
+        return;
+    }
+
     std::cout << "Starting HepEVD server on http://" << host << ":" << port << "..." << std::endl;
-    this->m_server.listen(host, port);
+
+    if (!this->m_server.listen_after_bind()) {
+        std::cerr << "HepEVD: Server failed while listening on " << host << ":" << port << "." << std::endl;
+
+        // As above, make sure the server can be started again later.
+        this->m_server.stop();
+        return;
+    }
+
     std::cout << "Server closed, continuing..." << std::endl;
 }
 

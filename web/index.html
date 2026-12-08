@@ -5,6 +5,16 @@
     <title>HepEVD</title>
     <!-- <link rel="shortcut icon" href="favicon.ico"> -->
 
+    <!-- The import map must come before any module script. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+        }
+      }
+    </script>
+
     <!-- Instantly start the app, to start loading the data -->
     <script async type="module" src="hep_evd.js"></script>
 
@@ -27,7 +37,7 @@
     />
     <meta
       property="og:image"
-      content="https://private-user-images.githubusercontent.com/10038688/291848277-badd2e8d-9a88-492f-8f1e-b41094af7e72.png?jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3MDk2NjA0NTIsIm5iZiI6MTcwOTY2MDE1MiwicGF0aCI6Ii8xMDAzODY4OC8yOTE4NDgyNzctYmFkZDJlOGQtOWE4OC00OTJmLThmMWUtYjQxMDk0YWY3ZTcyLnBuZz9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNDAzMDUlMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjQwMzA1VDE3MzU1MlomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPTdkZGY3NDFhOWMzMTVkYjYxZGI3NjFkOWQ4ZmNiMDI4N2NjNjBjZjFiNjI2ZWY1N2MwNmRhOTY2MDYyMDY2YzImWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JmFjdG9yX2lkPTAma2V5X2lkPTAmcmVwb19pZD0wIn0.JhEN-whL2S5m9x1uz8SPyM_Bh1SJ1XmjVAwZTbPKwZs"
+      content="https://github.com/CrossR/hep_evd/assets/10038688/badd2e8d-9a88-492f-8f1e-b41094af7e72"
     />
 
     <!-- Twitter -->
@@ -40,23 +50,12 @@
     />
     <meta
       property="twitter:image"
-      content="https://private-user-images.githubusercontent.com/10038688/291848277-badd2e8d-9a88-492f-8f1e-b41094af7e72.png?jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbSIsImtleSI6ImtleTUiLCJleHAiOjE3MDk2NjA0NTIsIm5iZiI6MTcwOTY2MDE1MiwicGF0aCI6Ii8xMDAzODY4OC8yOTE4NDgyNzctYmFkZDJlOGQtOWE4OC00OTJmLThmMWUtYjQxMDk0YWY3ZTcyLnBuZz9YLUFtei1BbGdvcml0aG09QVdTNC1ITUFDLVNIQTI1NiZYLUFtei1DcmVkZW50aWFsPUFLSUFWQ09EWUxTQTUzUFFLNFpBJTJGMjAyNDAzMDUlMkZ1cy1lYXN0LTElMkZzMyUyRmF3czRfcmVxdWVzdCZYLUFtei1EYXRlPTIwMjQwMzA1VDE3MzU1MlomWC1BbXotRXhwaXJlcz0zMDAmWC1BbXotU2lnbmF0dXJlPTdkZGY3NDFhOWMzMTVkYjYxZGI3NjFkOWQ4ZmNiMDI4N2NjNjBjZjFiNjI2ZWY1N2MwNmRhOTY2MDYyMDY2YzImWC1BbXotU2lnbmVkSGVhZGVycz1ob3N0JmFjdG9yX2lkPTAma2V5X2lkPTAmcmVwb19pZD0wIn0.JhEN-whL2S5m9x1uz8SPyM_Bh1SJ1XmjVAwZTbPKwZs"
+      content="https://github.com/CrossR/hep_evd/assets/10038688/badd2e8d-9a88-492f-8f1e-b41094af7e72"
     />
 
     <!-- Local, vendored files are used here partially for speed, and partially to make the environment the same across
     both the local and hosted versions of the app. This is a bit of a pain to maintain, but it's worth it for the
     consistency. -->
-    <script async src="./vendor/es-module-shims.js"></script>
-
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"
-        }
-      }
-    </script>
-
     <link href="./vendor/daisyui.css" rel="stylesheet" type="text/css" />
     <script src="./vendor/tailwindcss.js"></script>
     <script defer src="./vendor/theme-change.js"></script>
@@ -66,7 +65,7 @@
     <!-- Much easier to use the CDN for KaTeX...there are a lot of font files -->
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/katex@0.18.1/dist/katex.min.css"
+      href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css"
       crossorigin="anonymous"
     />
 
@@ -272,13 +271,14 @@
       <div class="toggle_options" id="types_MC_3D"></div>
 
       <div class="flex flex-col toggle_options" id="particles_2D"></div>
-      <div class="flex flex-col toggle_optionss" id="particles_3D"></div>
+      <div class="flex flex-col toggle_options" id="particles_3D"></div>
     </div>
 
     <div style="overflow: hidden" id="axisLabels"></div>
 
     <div class="alert alert-success quit_message" id="quit_message">
       <svg
+        aria-hidden="true"
         xmlns="http://www.w3.org/2000/svg"
         fill="none"
         viewBox="0 0 24 24"

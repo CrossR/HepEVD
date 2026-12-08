@@ -2,6 +2,7 @@
 // Data Loader
 //
 
+import { decodeState } from "./state_format.js";
 import { addCitation } from "./ui.js";
 
 // This is a global variable that will be used to store the state of the event
@@ -65,6 +66,13 @@ export function isRunningOnGitHubPages() {
 async function getDataWithProgress(url) {
   const response = await fetch(url);
 
+  if (!response.ok) {
+    const message = await response.text();
+    throw new Error(
+      `HepEVD: Failed to load ${url} (${response.status}): ${message}`,
+    );
+  }
+
   const reader = response.body.getReader();
   const contentLength = +response.headers.get("Content-Length");
   const loadingBar = document.getElementById("loading_bar_data");
@@ -101,6 +109,10 @@ async function getDataWithProgress(url) {
     position += chunk.length;
   }
 
+  // Published state files may be compressed (see tools/publish_gist.py).
+  if (url.endsWith(COMPRESSED_SUFFIX))
+    chunksAll = await decompressFile(chunksAll);
+
   let result = new TextDecoder("utf-8").decode(chunksAll);
 
   if (contentLength && contentLength > 250) loadingBar.style.display = "none";
@@ -108,48 +120,76 @@ async function getDataWithProgress(url) {
   return JSON.parse(result);
 }
 
-// Simple function to pull down all data from the server.
-async function loadServerData() {
-  let detectorGeometry = getDataWithProgress("geometry");
-  let hits = getDataWithProgress("hits");
-  let mcHits = getDataWithProgress("mcHits");
-  let markers = getDataWithProgress("markers");
-  let particles = getDataWithProgress("particles");
-  let images = getDataWithProgress("images");
-  let stateInfo = getDataWithProgress("stateInfo");
-  let config = getDataWithProgress("config");
+// Compressed files are gzipped, then base64 encoded, as Gists only take text.
+const COMPRESSED_SUFFIX = ".gz.b64";
 
-  // Wait for all the data to be loaded.
-  [
-    hits,
-    mcHits,
-    markers,
-    particles,
-    images,
-    detectorGeometry,
-    stateInfo,
-    config,
-  ] = await Promise.all([
-    hits,
-    mcHits,
-    markers,
-    particles,
-    images,
-    detectorGeometry,
-    stateInfo,
-    config,
-  ]);
+/**
+ * Decompress a gzipped, then base64 encoded, file.
+ *
+ * @param {Uint8Array} bytes - The file contents.
+ * @returns {Promise<Uint8Array>} The decompressed contents.
+ */
+async function decompressFile(bytes) {
+  const base64 = new TextDecoder().decode(bytes).trim();
+
+  // Use the fast built-in decoder where the browser has one.
+  const gzipped = Uint8Array.fromBase64
+    ? Uint8Array.fromBase64(base64)
+    : Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
+  const stream = new Blob([gzipped])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
+ * Turn a state (from /state, or a saved state file) into the data the web UI
+ * uses, alongside the detector geometry and config.
+ *
+ * @param {Object} rawState - The state, as sent by the server.
+ * @param {Object} detectorGeometry - The detector geometry.
+ * @param {Object} config - The GUI config.
+ * @param {Object} stateInfo - The state info, if known (else built from the state).
+ * @returns {Object} The data for the web UI.
+ */
+function toEventData(rawState, detectorGeometry, config, stateInfo) {
+  const state = decodeState(rawState);
 
   return {
-    hits: hits,
-    mcHits: mcHits,
-    markers: markers,
-    particles: particles,
-    images: images,
+    hits: state.hits,
+    mcHits: state.mcHits,
+    markers: state.markers,
+    particles: state.particles,
+    images: state.images,
     detectorGeometry: detectorGeometry,
-    stateInfo: stateInfo,
-    config: config,
+    stateInfo: stateInfo ?? { name: state.name, mcTruth: state.mcTruth },
+    config: config ?? {},
   };
+}
+
+// Simple function to pull down all data from the server.
+async function loadServerData() {
+  const [state, detectorGeometry, stateInfo, config] = await Promise.all([
+    getDataWithProgress("state"),
+    getDataWithProgress("geometry"),
+    getDataWithProgress("stateInfo"),
+    getDataWithProgress("config"),
+  ]);
+
+  return toEventData(state, detectorGeometry, config, stateInfo);
+}
+
+/**
+ * Get the URL for a state file. Each state can give its own full URL, but
+ * otherwise its file name is relative to the root URL.
+ *
+ * @param {Object} state - The state entry, from the info file.
+ * @param {string} rootUrl - The root URL for the state files.
+ * @returns {string} The URL for the state file.
+ */
+function getStateUrl(state, rootUrl) {
+  return state.url ? state.url : rootUrl + state.file_name;
 }
 
 /**
@@ -160,31 +200,27 @@ async function loadServerData() {
 async function updateExternalData() {
   const newData =
     hepEVD_GLOBAL_STATE.state.states[hepEVD_GLOBAL_STATE.state.currentState];
-  const newDataUrl = newData.url
-    ? newData.url
-    : hepEVD_GLOBAL_STATE.state.rootUrl + newData.file_name;
+  const newDataUrl = getStateUrl(newData, hepEVD_GLOBAL_STATE.state.rootUrl);
   const newStateData = await getDataWithProgress(newDataUrl);
 
-  return {
-    hits: newStateData.hits,
-    mcHits: newStateData.mcHits,
-    markers: newStateData.markers,
-    particles: newStateData.particles,
-    images: newStateData.images || [],
-    detectorGeometry: hepEVD_GLOBAL_STATE.state.detectorGeometry,
-    stateInfo: newStateData.stateInfo || { mcTruth: "" },
-    config: hepEVD_GLOBAL_STATE.state.config || {},
-  };
+  return toEventData(
+    newStateData,
+    hepEVD_GLOBAL_STATE.state.detectorGeometry,
+    hepEVD_GLOBAL_STATE.state.config,
+  );
 }
 
-// Load data from a GitHub Gist URL.
+// Load data from an external URL, i.e. a GitHub Gist.
 async function loadExternalData(url) {
-  // Now, request the data from the supplied GitHub Gist URL.
-  // First, just check tha the URL is valid and is a raw URL, not a
-  // link to the GitHub page.
-  if (!url.includes("gist.githubusercontent.com")) {
-    console.error("Invalid URL for GitHub Gist");
-    return;
+  // Data can come from anywhere served over HTTPS (a Gist, a repo, etc.), or
+  // from this site itself.
+  const dataUrl = new URL(url, window.location.href);
+
+  if (
+    dataUrl.protocol !== "https:" &&
+    dataUrl.origin !== window.location.origin
+  ) {
+    throw new Error(`HepEVD: Data must be loaded over HTTPS, not ${url}`);
   }
 
   // Check if we've already loaded the data for this state.
@@ -194,7 +230,7 @@ async function loadExternalData(url) {
 
   // If not, looks like it is the first time we've loaded the data.
   // Pull down the JSON object from the URL.
-  const result = await getDataWithProgress(url);
+  const result = await getDataWithProgress(dataUrl.href);
 
   // Two possible formats for the data:
   // 1. A single JSON object with all the data.
@@ -205,20 +241,29 @@ async function loadExternalData(url) {
     !result.hasOwnProperty("numberOfStates") &&
     !result.hasOwnProperty("states")
   ) {
-    // This is the first format, so just return the data.
-    return result;
+    // This is the first format, so just use the data.
+    return toEventData(
+      result,
+      result.detectorGeometry,
+      result.config,
+      result.stateInfo,
+    );
   }
 
   // This is the second format, so we need to load the data the final event state.
   const states = result.states;
   const numberOfStates = result.numberOfStates;
 
+  // State files are looked up relative to the root URL. If that isn't set,
+  // default to the folder holding the info file, so the files written by
+  // /writeOutAllStates can be uploaded together (i.e. to one Gist) as they are.
+  const rootUrl = result.root_url || new URL(".", dataUrl).href;
+
   // Get the last state.
   const lastState = states[numberOfStates - 1];
-  const lastStateUrl = lastState.url
-    ? lastState.url
-    : result.root_url + lastState.file_name;
-  const lastStateData = await getDataWithProgress(lastStateUrl);
+  const lastStateData = await getDataWithProgress(
+    getStateUrl(lastState, rootUrl),
+  );
 
   hepEVD_GLOBAL_STATE.state = {
     numberOfStates: numberOfStates,
@@ -226,7 +271,7 @@ async function loadExternalData(url) {
     states: states,
     detectorGeometry: result.detectorGeometry,
     config: result.config,
-    rootUrl: result.root_url,
+    rootUrl: rootUrl,
   };
 
   // Set any citations, if they exist.
@@ -235,17 +280,23 @@ async function loadExternalData(url) {
     addCitation(result.citation.text, result.citation.url);
   }
 
-  return {
-    hits: lastStateData.hits,
-    mcHits: lastStateData.mcHits,
-    markers: lastStateData.markers,
-    particles: lastStateData.particles,
-    images: lastStateData.images || [],
-    detectorGeometry: result.detectorGeometry,
-    stateInfo: lastStateData.stateInfo || { mcTruth: "" },
-    config: result.config || {},
-    rootUrl: result.root_url,
-  };
+  return toEventData(lastStateData, result.detectorGeometry, result.config);
+}
+
+/**
+ * Get the URL of the info file in a Gist. That is always at the same place,
+ * for the latest version of the Gist, so no GitHub API calls are needed.
+ *
+ * @param {string} gist - The Gist, as "<user>/<id>".
+ * @returns {string} The raw URL of the Gist's eventDisplayInfo.json.
+ */
+function getGistInfoUrl(gist) {
+  const match = gist.trim().match(/^([\w-]+)\/([0-9a-f]+)$/i);
+
+  if (!match)
+    throw new Error(`HepEVD: Expected a Gist as <user>/<id>, not ${gist}`);
+
+  return `https://gist.githubusercontent.com/${match[1]}/${match[2]}/raw/eventDisplayInfo.json`;
 }
 
 // Top-level function to load data from the server or from a GitHub Gist URL.
@@ -253,10 +304,17 @@ export async function getData() {
   if (isRunningOnGitHubPages()) {
     // If there is a query string, then load the data from the URL in the query string.
     const urlParams = new URLSearchParams(window.location.search);
-    const gistUrl = urlParams.get("data");
+    const dataUrl = urlParams.get("data");
 
-    if (gistUrl !== null) {
-      return loadExternalData(gistUrl);
+    if (dataUrl !== null) {
+      return loadExternalData(dataUrl);
+    }
+
+    // A Gist, given as "<user>/<id>" (see tools/publish_gist.py).
+    const gist = urlParams.get("gist");
+
+    if (gist !== null) {
+      return loadExternalData(getGistInfoUrl(gist));
     }
 
     return loadExternalData(

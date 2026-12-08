@@ -1,6 +1,8 @@
 #include "hep_evd.h"
 
+#include <algorithm>
 #include <random>
+#include <string>
 
 int main(void) {
 

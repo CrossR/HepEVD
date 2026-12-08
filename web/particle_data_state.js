@@ -26,17 +26,22 @@ export class ParticleDataState {
 
     // Map from child particles, to top level parent particle.
     this.childToParentMap = new Map();
+    // Stop at a missing parent (e.g. one not sent), or a loop.
     particles.forEach((particle) => {
       let currentParticle = particle;
+      const seen = new Set([particle.id]);
+
       while (currentParticle.parentID !== "") {
         const parentParticle = this.particleMap.get(currentParticle.parentID);
+        if (!parentParticle || seen.has(parentParticle.id)) break;
+
+        seen.add(parentParticle.id);
         currentParticle = parentParticle;
       }
 
       this.childToParentMap.set(particle.id, currentParticle.id);
     });
 
-    this.activelyDrawnHits = [];
     this.active = true;
   }
 
@@ -89,6 +94,18 @@ export class ParticleDataState {
     if (parentID) return this.particleMap.get(parentID);
 
     return particle;
+  }
+
+  /**
+   * Get the interaction type for the given particle. This comes from its
+   * top level parent, so child particles are grouped with their parent, even
+   * if they were given a different type.
+   * @param {Object} particle - The particle object to get the type of.
+   *
+   * @returns {string} - The interaction type.
+   */
+  getInteractionType(particle) {
+    return this.getParent(particle).interactionType;
   }
 
   /**
@@ -149,9 +166,9 @@ export class ParticleDataState {
     this.ignoredParticles.add(particle.id);
 
     if (withChildren) {
-      particle.childIDs.map((childId) => {
-        this.ignoredParticles.add(childId);
-      });
+      this.#getDescendants(particle).forEach((id) =>
+        this.ignoredParticles.add(id),
+      );
     }
   }
 
@@ -165,10 +182,33 @@ export class ParticleDataState {
     this.ignoredParticles.delete(particle.id);
 
     if (withChildren) {
-      particle.childIDs.map((childId) => {
-        this.ignoredParticles.delete(childId);
-      });
+      this.#getDescendants(particle).forEach((id) =>
+        this.ignoredParticles.delete(id),
+      );
     }
+  }
+
+  /**
+   * Get the IDs of every descendant of a particle: children, grandchildren
+   * and so on.
+   *
+   * @param {Object} particle - The particle to start from.
+   * @returns {Set} - The descendant particle IDs.
+   */
+  #getDescendants(particle) {
+    const descendants = new Set();
+    const toVisit = [...particle.childIDs];
+
+    while (toVisit.length > 0) {
+      const id = toVisit.pop();
+      if (descendants.has(id) || id === particle.id) continue;
+
+      descendants.add(id);
+      const child = this.particleMap.get(id);
+      if (child) toVisit.push(...child.childIDs);
+    }
+
+    return descendants;
   }
 
   /**
@@ -180,7 +220,7 @@ export class ParticleDataState {
   checkParticleIsValid(particle) {
     if (
       this.activeInteractionTypes.size > 0 &&
-      !this.activeInteractionTypes.has(particle.interactionType)
+      !this.activeInteractionTypes.has(this.getInteractionType(particle))
     )
       return false;
 
@@ -201,6 +241,9 @@ export class ParticleDataState {
       return;
     }
 
+    // Built once, not once per hit.
+    const activeProps = Array.from(hitData.activeProps);
+
     const newParticles = this.allParticles.flatMap((particle) => {
       if (!this.checkParticleIsValid(particle)) return [];
 
@@ -209,9 +252,8 @@ export class ParticleDataState {
       newParticle.hits = particle.hits.filter((hit) => {
         if (!hitTypeState.checkHitType(hit)) return false;
 
-        return Array.from(hitData.activeProps).some((prop) => {
-          return hitData.props.get(hit.id).has(prop);
-        });
+        const hitProps = hitData.props.get(hit.id);
+        return activeProps.some((prop) => hitProps.has(prop));
       });
 
       if (newParticle.hits.length === 0) return [];
