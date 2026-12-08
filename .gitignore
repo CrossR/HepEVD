@@ -53,3 +53,6 @@ example/debugging
 python_bindings/build/
 python_bindings/dist/
 python_bindings/hep_evd-*/
+
+# Files from tools/publish_gist.py
+hepevd_gist_*/
