@@ -47,8 +47,8 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/third_party/nanobind)
 # Add HepEVD to the include path
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/..)
 
-# Define the path to the Web folder, so it can be found when installed.
-add_compile_definitions(HEP_EVD_WEB_DIR="web")
+# Note: the web folder is installed alongside the module (see below), and
+# HepEVD/__init__.py points HEP_EVD_WEB_FOLDER at it.
 
 # Finally, build the extension
 nanobind_add_module(
