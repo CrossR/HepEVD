@@ -42,7 +42,9 @@ export function drawHits(
 
   // Check if we are using colour, and set it up if we are.
   let usingColour = hitColours.length === hits.length;
-  let usingLut = typeof hitColours[0] === "number";
+  // Numeric colours go through the colour map, anything else (e.g. "Grey")
+  // is used as a colour directly.
+  let usingLut = hitColours.some((colour) => typeof colour === "number");
 
   const colourLut = new Lut("cooltowarm", 10);
   addColourMap(colourLut, lutConfig.name, lutConfig.size);
@@ -51,6 +53,7 @@ export function drawHits(
     let minColourValue = Infinity;
     let maxColourValue = Number.NEGATIVE_INFINITY;
     hitColours.forEach((value) => {
+      if (typeof value !== "number") return;
       if (value < minColourValue) minColourValue = value;
       if (value > maxColourValue) maxColourValue = value;
     });
@@ -105,9 +108,9 @@ export function drawHits(
 
       if (hit.colour !== undefined && hit.colour !== "") {
         hitColour.set(hit.colour);
-      } else if (usingColour && usingLut) {
+      } else if (usingColour && typeof colours[index] === "number") {
         hitColour.copy(colourLut.getColor(colours[index]));
-      } else if (usingColour && !usingLut) {
+      } else if (usingColour && colours[index] !== undefined) {
         hitColour.set(colours[index]);
       } else {
         hitColour.set(0x808080);
@@ -169,6 +172,8 @@ export function drawParticles(
     (p) => p != BUTTON_ID.All,
   );
 
+  const newestFirstHitProps = [...filteredActiveHitProps].reverse();
+
   // Swap to a continuous LUT if we have active hit properties.
   if (filteredActiveHitProps.length > 0) {
     lutToUse = getContinuousLutConf();
@@ -189,11 +194,10 @@ export function drawParticles(
         return "Grey";
       }
       if (filteredActiveHitProps.length > 0) {
-        return Array.from(filteredActiveHitProps)
-          .reverse()
-          .map((prop) => {
-            return hitPropMap.get(hit.id).get(prop);
-          })[0];
+        // Use the most recently picked property that this hit has.
+        const hitProps = hitPropMap.get(hit.id);
+        const prop = newestFirstHitProps.find((p) => hitProps.has(p));
+        return prop !== undefined ? hitProps.get(prop) : "Grey";
       }
 
       return colourLut.getColor(
