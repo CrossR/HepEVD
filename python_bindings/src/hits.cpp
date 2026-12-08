@@ -4,6 +4,7 @@
 
 // Standard includes
 #include <cmath>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -33,6 +34,51 @@ template <typename EnumType> EnumType toEnum(const double value, const int maxVa
         throw std::runtime_error("HepEVD: Invalid " + name + " value " + std::to_string(value) +
                                  ", must be one of the HepEVD." + name + " enum values");
     return static_cast<EnumType>(static_cast<int>(value));
+}
+
+// Read the names of the categoric properties, which can be None.
+std::set<std::string> categoricNames(nb::handle categoric) {
+    std::set<std::string> names;
+
+    if (categoric.is_none())
+        return names;
+
+    if (nb::isinstance<nb::str>(categoric))
+        throw std::runtime_error("HepEVD: categoric must be a list of property names, not a single string");
+
+    for (nb::handle name : categoric)
+        names.insert(nb::cast<std::string>(name));
+
+    return names;
+}
+
+PropertyColumns parse_properties(nb::handle properties, nb::handle categoric, const size_t numHits) {
+
+    PropertyColumns columns;
+
+    if (properties.is_none())
+        return columns;
+
+    if (!nb::isinstance<nb::dict>(properties))
+        throw std::runtime_error("HepEVD: Properties must be a dictionary of {name: values}");
+
+    const std::set<std::string> categoricSet = categoricNames(categoric);
+
+    for (auto item : nb::borrow<nb::dict>(properties)) {
+        PropertyColumn column;
+        column.name = nb::cast<std::string>(item.first);
+        column.categoric = categoricSet.count(column.name) > 0;
+        column.values = getColumn(item.second);
+
+        if (column.values.size() != numHits)
+            throw std::runtime_error("HepEVD: Property '" + column.name + "' has " +
+                                     std::to_string(column.values.size()) + " values, but there are " +
+                                     std::to_string(numHits) + " hits");
+
+        columns.push_back(std::move(column));
+    }
+
+    return columns;
 }
 
 template <typename T> T processHitRow(const double *rowData, bool includesDimensionAndView, const std::string &label) {
@@ -65,7 +111,8 @@ template <typename T> T processHitRow(const double *rowData, bool includesDimens
     return hit;
 }
 
-template <typename T> std::vector<T> parse_hits(nb::handle hits, const std::string &label) {
+template <typename T>
+std::vector<T> parse_hits(nb::handle hits, const std::string &label, nb::handle properties, nb::handle categoric) {
 
     if (!isArrayOrList(hits))
         throw std::runtime_error("HepEVD: Hits must be an array or list");
@@ -84,20 +131,37 @@ template <typename T> std::vector<T> parse_hits(nb::handle hits, const std::stri
                                  std::to_string(baseColumns + 2) + " columns, not " + std::to_string(table.cols));
 
     const bool includesDimensionAndView = table.cols == baseColumns + 2;
+    const PropertyColumns columns = parse_properties(properties, categoric, table.rows);
 
     hepEVDHits.reserve(table.rows);
-    for (size_t i = 0; i < table.rows; i++)
-        hepEVDHits.push_back(processHitRow<T>(table.row(i), includesDimensionAndView, label));
+    for (size_t i = 0; i < table.rows; i++) {
+        T hit = processHitRow<T>(table.row(i), includesDimensionAndView, label);
+
+        HepEVD::HitProperties hitProperties;
+        for (const auto &column : columns) {
+            // A NaN means "no value", i.e. this hit doesn't have this property.
+            if (std::isnan(column.values[i]))
+                continue;
+
+            const auto type = column.categoric ? HepEVD::PropertyType::CATEGORIC : HepEVD::PropertyType::NUMERIC;
+            hitProperties[{column.name, type}] = column.values[i];
+        }
+
+        if (!hitProperties.empty())
+            hit.addProperties(hitProperties);
+
+        hepEVDHits.push_back(std::move(hit));
+    }
 
     return hepEVDHits;
 }
 
-template <typename T> void add_hits(nb::handle hits, std::string label) {
+template <typename T> void add_hits(nb::handle hits, std::string label, nb::handle properties, nb::handle categoric) {
 
     if (!HepEVD::isServerInitialised())
         return;
 
-    const std::vector<T> hepEVDHits = parse_hits<T>(hits, label);
+    const std::vector<T> hepEVDHits = parse_hits<T>(hits, label, properties, categoric);
 
     if constexpr (std::is_same_v<T, HepEVD::MCHit>) {
         HepEVD::hepEVDLog("Adding " + std::to_string(hepEVDHits.size()) + " MC hits to the HepEVD server.");
@@ -108,7 +172,7 @@ template <typename T> void add_hits(nb::handle hits, std::string label) {
     }
 }
 
-void set_hit_properties(nb::handle hit, nb::dict properties) {
+void set_hit_properties(nb::handle hit, nb::dict properties, nb::handle categoric) {
 
     if (!HepEVD::isServerInitialised())
         return;
@@ -138,18 +202,22 @@ void set_hit_properties(nb::handle hit, nb::dict properties) {
     if (!hepEVDHit)
         throw std::runtime_error("HepEVD: Hit no longer exists (was the server reset?)");
 
-    for (auto item : properties) {
-        std::string key = nb::cast<std::string>(item.first);
-        double value = nb::cast<double>(item.second);
+    const std::set<std::string> categoricSet = categoricNames(categoric);
+    HepEVD::HitProperties hitProperties;
 
-        hepEVDHit->addProperties({{key, value}});
+    for (auto item : properties) {
+        const std::string key = nb::cast<std::string>(item.first);
+        const auto type = categoricSet.count(key) > 0 ? HepEVD::PropertyType::CATEGORIC : HepEVD::PropertyType::NUMERIC;
+        hitProperties[{key, type}] = nb::cast<double>(item.second);
     }
+
+    hepEVDHit->addProperties(hitProperties);
 }
 
 // Instantiate the templated functions.
-template std::vector<HepEVD::Hit> parse_hits<HepEVD::Hit>(nb::handle hits, const std::string &label);
-template std::vector<HepEVD::MCHit> parse_hits<HepEVD::MCHit>(nb::handle hits, const std::string &label);
-template void add_hits<HepEVD::Hit>(nb::handle hits, std::string label);
-template void add_hits<HepEVD::MCHit>(nb::handle hits, std::string label);
+template std::vector<HepEVD::Hit> parse_hits<HepEVD::Hit>(nb::handle, const std::string &, nb::handle, nb::handle);
+template std::vector<HepEVD::MCHit> parse_hits<HepEVD::MCHit>(nb::handle, const std::string &, nb::handle, nb::handle);
+template void add_hits<HepEVD::Hit>(nb::handle, std::string, nb::handle, nb::handle);
+template void add_hits<HepEVD::MCHit>(nb::handle, std::string, nb::handle, nb::handle);
 
 } // namespace HepEVD_py
