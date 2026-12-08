@@ -18,10 +18,14 @@ using json = nlohmann::json;
 #include "extern/rapidjson/stringbuffer.h"
 #include "extern/rapidjson/writer.h"
 
+#include <future>
 #include <map>
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace HepEVD {
@@ -52,6 +56,8 @@ class Hit {
     HitDimension getDim() const { return this->m_position.dim; }
     HitType getHitType() const { return this->m_position.hitType; }
     const std::string &getColour() const { return this->m_colour; }
+    const std::string &getLabel() const { return this->m_label; }
+    const HitProperties &getProperties() const { return this->m_properties; }
 
     // If no type is specified, the type is assumed to be numeric.
     void addProperties(std::map<std::string, double> props) {
@@ -241,6 +247,225 @@ inline void writePropertiesJson(WriterType &writer, const HepEVD::HitProperties 
     }
 
     writer.EndArray();
+}
+
+//
+// Columnar ("hit table") output.
+//
+// Rather than one JSON object per hit, which repeats every key for every hit,
+// write one array per field:
+//
+//   {
+//     "count": N,
+//     "x": [...], "y": [...], "z": [...], "energy": [...],
+//     "dim":     {"names": ["3D", "2D"], "index": 0 or [...]},
+//     "hitType": {"names": [...], "index": 0 or [...]},
+//     "label":   {"names": [...], "index": ...},    (only if any hit has one)
+//     "colour":  {"names": [...], "index": ...},    (only if any hit has one)
+//     "width":   {"x": [...], "y": [...], "z": [...]},   (only if any are set)
+//     "properties": [{"name": ..., "type": ..., "index": [...], "value": [...]}]
+//   }
+//
+// Categorical fields store each distinct value once, plus an index per hit,
+// which is a single number when every hit shares the same value. Properties
+// are sparse: only the hits that have each property are listed.
+//
+// This is a lot smaller and faster to read than per-hit objects. The web UI
+// turns it back into hit objects (see web/state_format.js).
+
+// Builds up a categorical column, i.e. a list of distinct values, plus the
+// index of each hit's value in that list.
+class CategoricalColumn {
+  public:
+    void add(const std::string &value) {
+        auto it = m_lookup.find(value);
+        if (it == m_lookup.end()) {
+            it = m_lookup.emplace(value, m_names.size()).first;
+            m_names.push_back(value);
+        }
+        m_index.push_back(it->second);
+    }
+
+    // Is every value the same, empty string? (i.e. there is nothing to write)
+    bool allEmpty() const { return m_names.empty() || (m_names.size() == 1 && m_names[0].empty()); }
+
+    template <typename WriterType> void writeJson(WriterType &writer) const {
+        writer.StartObject();
+
+        writer.Key("names");
+        writer.StartArray();
+        for (const auto &name : m_names)
+            writer.String(name.c_str(), static_cast<rapidjson::SizeType>(name.length()));
+        writer.EndArray();
+
+        writer.Key("index");
+        if (m_names.size() <= 1) {
+            writer.Uint(0);
+        } else {
+            writer.StartArray();
+            for (const auto index : m_index)
+                writer.Uint(index);
+            writer.EndArray();
+        }
+
+        writer.EndObject();
+    }
+
+  private:
+    std::vector<std::string> m_names;
+    std::unordered_map<std::string, unsigned int> m_lookup;
+    std::vector<unsigned int> m_index;
+};
+
+// Write the given hits as a hit table. HitT is either Hit or MCHit: every MC
+// hit is given a PDG, as the web UI expects one (0 if it is not set).
+template <typename HitT, typename WriterType>
+void writeHitTable(WriterType &writer, const std::vector<const HitT *> &hits) {
+    constexpr bool isMC = std::is_same_v<HitT, MCHit>;
+    const size_t numHits = hits.size();
+
+    // 2D positions are drawn in XY, not XZ, as in Position::writeJson.
+    auto getXYZ = [](const Position &pos) -> std::array<double, 3> {
+        if (pos.dim == TWO_D)
+            return {pos.x, pos.z, 0.0};
+        return {pos.x, pos.y, pos.z};
+    };
+
+    // Write one array of numbers, i.e. the x positions of every hit.
+    auto numberColumn = [&hits](auto getValue) {
+        rapidjson::StringBuffer buffer;
+        rapidjson::Writer<rapidjson::StringBuffer> columnWriter(buffer);
+        columnWriter.StartArray();
+        for (const auto *hit : hits)
+            writeNumber(columnWriter, getValue(*hit));
+        columnWriter.EndArray();
+        return std::string(buffer.GetString(), buffer.GetSize());
+    };
+
+    // Formatting the numbers is the slowest part, so write the position and
+    // energy columns in parallel, while the other fields are gathered below.
+    // Small tables aren't worth the threads.
+    const auto policy = numHits > 10000 ? std::launch::async : std::launch::deferred;
+    std::future<std::string> numberColumns[4] = {
+        std::async(policy, numberColumn, [&](const HitT &hit) { return getXYZ(hit.getPosition())[0]; }),
+        std::async(policy, numberColumn, [&](const HitT &hit) { return getXYZ(hit.getPosition())[1]; }),
+        std::async(policy, numberColumn, [&](const HitT &hit) { return getXYZ(hit.getPosition())[2]; }),
+        std::async(policy, numberColumn, [](const HitT &hit) { return hit.getEnergy(); }),
+    };
+
+    // Then the categorical fields, and the widths, in one pass.
+    CategoricalColumn dims, hitTypes, labels, colours;
+    bool hasWidth = false;
+
+    // Sparse properties: for each property, the hits that have it, and the values.
+    std::map<HitProperties::key_type, std::pair<std::vector<size_t>, std::vector<double>>> properties;
+
+    for (size_t i = 0; i < numHits; i++) {
+        const HitT &hit = *hits[i];
+        const Position &pos = hit.getPosition();
+        const Position &width = hit.getWidth();
+
+        dims.add(pos.dim == TWO_D ? "2D" : "3D");
+        hitTypes.add(enumToString(pos.hitType));
+        labels.add(hit.getLabel());
+        colours.add(hit.getColour());
+
+        if (width.x != 1.0 || width.y != 1.0 || width.z != 1.0)
+            hasWidth = true;
+
+        for (const auto &[key, value] : hit.getProperties()) {
+            auto &[indices, values] = properties[key];
+            indices.push_back(i);
+            values.push_back(value);
+        }
+
+        if constexpr (isMC) {
+            if (!hit.hasPDG()) {
+                auto &[indices, values] = properties[{"PDG", PropertyType::NUMERIC}];
+                indices.push_back(i);
+                values.push_back(0.0);
+            }
+        }
+    }
+
+    writer.StartObject();
+
+    writer.Key("count");
+    writer.Uint64(numHits);
+
+    const char *numberColumnNames[4] = {"x", "y", "z", "energy"};
+    for (int i = 0; i < 4; i++) {
+        const std::string column = numberColumns[i].get();
+        writer.Key(numberColumnNames[i]);
+        writer.RawValue(column.c_str(), column.size(), rapidjson::kArrayType);
+    }
+
+    writer.Key("dim");
+    dims.writeJson(writer);
+    writer.Key("hitType");
+    hitTypes.writeJson(writer);
+
+    if (!labels.allEmpty()) {
+        writer.Key("label");
+        labels.writeJson(writer);
+    }
+
+    if (!colours.allEmpty()) {
+        writer.Key("colour");
+        colours.writeJson(writer);
+    }
+
+    if (hasWidth) {
+        const char *axes[3] = {"x", "y", "z"};
+        writer.Key("width");
+        writer.StartObject();
+        for (int axis = 0; axis < 3; axis++) {
+            writer.Key(axes[axis]);
+            writer.StartArray();
+            for (const auto *hit : hits)
+                writeNumber(writer, getXYZ(hit->getWidth())[axis]);
+            writer.EndArray();
+        }
+        writer.EndObject();
+    }
+
+    writer.Key("properties");
+    writer.StartArray();
+    for (const auto &[key, indicesValues] : properties) {
+        const auto &[name, type] = key;
+        const auto &[indices, values] = indicesValues;
+
+        writer.StartObject();
+        writer.Key("name");
+        writer.String(name.c_str(), static_cast<rapidjson::SizeType>(name.length()));
+        writer.Key("type");
+        writer.String(type == PropertyType::NUMERIC ? "NUMERIC" : "CATEGORIC");
+
+        writer.Key("index");
+        writer.StartArray();
+        for (const auto index : indices)
+            writer.Uint64(index);
+        writer.EndArray();
+
+        writer.Key("value");
+        writer.StartArray();
+        for (const auto value : values)
+            writeNumber(writer, value);
+        writer.EndArray();
+        writer.EndObject();
+    }
+    writer.EndArray();
+
+    writer.EndObject();
+}
+
+// Convenience overload, for a plain list of hits.
+template <typename HitT, typename WriterType> void writeHitTable(WriterType &writer, const std::vector<HitT> &hits) {
+    std::vector<const HitT *> hitPtrs;
+    hitPtrs.reserve(hits.size());
+    for (const auto &hit : hits)
+        hitPtrs.push_back(&hit);
+    writeHitTable<HitT>(writer, hitPtrs);
 }
 
 }; // namespace HepEVD
