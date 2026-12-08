@@ -97,10 +97,7 @@ export function highlightParticleOnMouseMove(
 
     // Find first valid intersection in one pass
     const intersectObject = intersects.find((intersect) => {
-      return (
-        intersect.object.type === "Mesh" &&
-        intersect.object.material.opacity >= 0.75
-      );
+      return intersect.object.userData.hits !== undefined;
     });
 
     if (!intersectObject) return;

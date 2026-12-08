@@ -205,11 +205,6 @@ export function drawParticles(
   // Set the hit config material to the particle material.
   hitConfig.materialHit = hitConfig.materialParticle ?? materialParticle;
 
-  // Also update the hit opacity if we are highlighting particles.
-  if (particleDataState.highlightTargets.size > 0) {
-    hitConfig.materialHit.opacity = 0.75;
-  }
-
   // We can now finally draw the hits.
   drawHits(group, hits.flat(), particleColours, hitConfig, lutToUse);
 
