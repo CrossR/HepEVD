@@ -11,7 +11,12 @@ import { getData } from "./data_loader.js";
 import { setupMouseOverInteractions } from "./interactions.js";
 import { RenderState } from "./render_state.js";
 import { animate, onWindowResize } from "./rendering.js";
-import { nextState, previousState, updateStateUI } from "./states.js";
+import {
+  nextState,
+  pickDrawTarget,
+  previousState,
+  updateStateUI,
+} from "./states.js";
 import {
   fixThemeButton,
   loadState,
@@ -115,11 +120,14 @@ const renderStates = new Map([
   ["2D", twoDRenderer],
 ]);
 
-// Prefer drawing 3D hits, but draw 2D if only option.
-const defaultDraw = threeDRenderer.hitSize < twoDRenderer.hitSize ? "2D" : "3D";
-
 // Process any GUI config overrides...
 applyConfig(config, renderStates);
+
+// Prefer drawing 3D hits, but draw 2D if it has more, or 3D is turned off.
+const defaultDraw = pickDrawTarget(
+  renderStates,
+  threeDRenderer.hitSize < twoDRenderer.hitSize ? "2D" : "3D",
+);
 
 // For each of the 2D + 3D renderers, setup and render the geometry and hits,
 // but only show the default one, as picked above.

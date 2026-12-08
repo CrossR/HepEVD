@@ -90,24 +90,38 @@ export async function reloadDataForCurrentState(renderStates) {
     );
   });
 
-  const currentView = renderStates.get("3D").visible ? "3D" : "2D";
-  let drawTarget = currentView;
-
-  // If the current view is empty, swap to the other view.
-  if (currentView === "3D" && renderStates.get("3D").hitSize === 0) {
-    drawTarget = "2D";
-  } else if (currentView === "2D" && renderStates.get("2D").hitSize === 0) {
-    drawTarget = "3D";
-  }
-
   // Update the images UI, hiding it if needed.
   populateImages(images);
   applyConfig(config, renderStates);
+
+  // Stay on the current view, unless it is empty or turned off.
+  const currentView = renderStates.get("3D").visible ? "3D" : "2D";
+  const drawTarget = pickDrawTarget(renderStates, currentView);
 
   renderStates.forEach((state) => {
     state.setupUI(drawTarget, true);
     state.triggerEvent("fullUpdate");
   });
+}
+
+/**
+ * Pick which view to draw: the preferred one, unless it is turned off or has
+ * nothing to draw while the other view does.
+ *
+ * @param {Map} renderStates - Map of render states.
+ * @param {string} preferred - The preferred view, "2D" or "3D".
+ * @returns {string} The view to draw.
+ */
+export function pickDrawTarget(renderStates, preferred) {
+  const other = preferred === "3D" ? "2D" : "3D";
+  const preferredState = renderStates.get(preferred);
+  const otherState = renderStates.get(other);
+
+  if (!otherState.enabled) return preferred;
+  if (!preferredState.enabled) return other;
+  if (preferredState.hitSize === 0 && otherState.hitSize > 0) return other;
+
+  return preferred;
 }
 
 /**

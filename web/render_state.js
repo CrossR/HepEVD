@@ -84,6 +84,9 @@ export class RenderState {
     // Finally, store a reference to the other renderer.
     // If this renderer turns on, we need to turn the other off.
     this.otherRenderer = undefined;
+
+    // Whether this view can be shown at all (see the show2D / show3D config).
+    this.enabled = true;
   }
 
   // Store class callbacks...
@@ -495,7 +498,10 @@ export class RenderState {
     const dropDownButton = document.getElementById(
       `${this.hitDim}_dropdown_button`,
     );
-    if (this.hitData.all.length === 0 && this.particleData.all.length === 0) {
+    if (
+      !this.enabled ||
+      (this.hitData.all.length === 0 && this.particleData.all.length === 0)
+    ) {
       dropDownButton.style.display = "none";
 
       return;
