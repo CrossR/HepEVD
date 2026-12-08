@@ -34,6 +34,9 @@ void load_config(nb::object config) {
     if (!nb::isinstance<nb::dict>(config))
         throw std::runtime_error("HepEVD: Config must be a dictionary");
 
+    if (HepEVD::hepEVDServer == nullptr)
+        throw std::runtime_error("HepEVD: Set the geometry (set_geometry) before setting the config");
+
     nb::dict config_dict = nb::cast<nb::dict>(config);
 
     for (auto keyValueHandle : config_dict.items()) {
@@ -52,6 +55,9 @@ void set_mc_string(nb::object mc_string) {
 
     if (!nb::isinstance<nb::str>(mc_string))
         throw std::runtime_error("HepEVD: MC string must be a string");
+
+    if (HepEVD::hepEVDServer == nullptr)
+        throw std::runtime_error("HepEVD: Set the geometry (set_geometry) before setting the MC string");
 
     HepEVD::hepEVDServer->setMCTruth(nb::cast<std::string>(mc_string));
 }
