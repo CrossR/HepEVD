@@ -86,7 +86,13 @@ def get_files(directory):
 
     files = [info_path]
     for state in info["states"]:
-        state_path = os.path.join(directory, state["file_name"])
+        # State files must sit next to the info file. Anything else (a path,
+        # or "..") could read files from elsewhere, and get them uploaded.
+        file_name = state.get("file_name", "")
+        if os.path.basename(file_name) != file_name or file_name in ("", ".", ".."):
+            fail(f"Bad state file name in {info_path}: {file_name!r} (it should be just a file name).")
+
+        state_path = os.path.join(directory, file_name)
         if not os.path.exists(state_path):
             fail(f"Missing state file: {state_path}")
         files.append(state_path)
