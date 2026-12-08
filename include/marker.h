@@ -111,6 +111,11 @@ class Line : public Marker {
         this->m_end.setDim(dim);
     }
 
+    void setHitType(const HitType &hitType) override {
+        this->m_position.setHitType(hitType);
+        this->m_end.setHitType(hitType);
+    }
+
     // to_json and from_json for Line.
     friend void to_json(json &j, const Line &line) {
         j["markerType"] = LINE;
