@@ -64,6 +64,20 @@ inline void registerClearFunction(std::function<void()> clearFunction) {
     hepEvdHitMapManager.registerClearFunction(clearFunction);
 }
 
+// Create the global server with the given geometry, replacing (and freeing)
+// any existing one, e.g. after a resetServer(true).
+//
+// Returns true if this is the first server to be created, so that callers can
+// do any one-time setup, like registering clear functions.
+inline bool createServer(const DetectorGeometry &geometry) {
+    const bool firstServer = hepEVDServer == nullptr;
+
+    delete hepEVDServer;
+    hepEVDServer = new HepEVDServer(geometry);
+
+    return firstServer;
+}
+
 // Check if the server is initialised, and if not, print a message.
 // This means we can be certain that the server is set up before we
 // try to use it.
