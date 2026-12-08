@@ -29,11 +29,13 @@ Usage:
 import argparse
 import base64
 import gzip
+import ipaddress
 import json
 import os
 import re
 import shlex
 import shutil
+import socket
 import sys
 import time
 import urllib.error
@@ -53,9 +55,29 @@ def fail(message):
     sys.exit(1)
 
 
+def check_local_host(host):
+    """
+    The server writes the files to its own folder, which this script then
+    reads, so it has to be on this machine. Refuse any other host.
+    """
+    try:
+        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+    except socket.gaierror as e:
+        fail(f"Could not look up the host {host} ({e}).")
+
+    for address in addresses:
+        ip = ipaddress.ip_address(address.split("%")[0])
+        if not (ip.is_loopback or ip.is_unspecified):
+            fail(f"The HepEVD server must be on this machine, but {host} is {address}. Use --host localhost.")
+
+
 def write_out_states(host, port):
     """Ask the server to write out all states, returning the folder they went to."""
-    url = f"http://{host}:{port}/writeOutAllStates"
+    check_local_host(host)
+
+    # IPv6 addresses need brackets in a URL.
+    url_host = f"[{host}]" if ":" in host else host
+    url = f"http://{url_host}:{port}/writeOutAllStates"
 
     try:
         with urllib.request.urlopen(url, timeout=60) as response:
@@ -197,7 +219,7 @@ def main():
         description="Get HepEVD states ready to share as a GitHub Gist, for the hosted event display."
     )
     parser.add_argument("--host", default=os.environ.get("HEP_EVD_HOST", "localhost"))
-    parser.add_argument("--port", default=os.environ.get("HEP_EVD_PORT", "5555"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("HEP_EVD_PORT", "5555")))
     parser.add_argument("--dir", help="Use files already written to this folder, rather than asking the server.")
     parser.add_argument("--out", help="The folder to put the files to upload in (default: a new hepevd_gist_<time> folder).")
     parser.add_argument("--gist", help="Just print the event display link for this Gist URL (with --out, plus the git steps for large files).")
