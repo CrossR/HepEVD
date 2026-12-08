@@ -10,10 +10,12 @@ NC='\033[0m' # No Colour
 
 EXTERN_PATH="include/extern"
 
-HTTPLIB_URL="https://raw.githubusercontent.com/yhirose/cpp-httplib/master/httplib.h"
+HTTPLIB_VERSION="0.70.0"
+HTTPLIB_URL="https://raw.githubusercontent.com/yhirose/cpp-httplib/v${HTTPLIB_VERSION}/httplib.h"
 HTTPLIB_FILE_PATH="${EXTERN_PATH}/httplib.h"
 
-JSON_URL="https://raw.githubusercontent.com/nlohmann/json/develop/single_include/nlohmann/json.hpp"
+JSON_VERSION="3.12.0"
+JSON_URL="https://raw.githubusercontent.com/nlohmann/json/v${JSON_VERSION}/single_include/nlohmann/json.hpp"
 JSON_PATH="${EXTERN_PATH}/json.hpp"
 
 JS_LIBS=(
