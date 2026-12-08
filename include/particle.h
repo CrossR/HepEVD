@@ -81,11 +81,10 @@ class Particle {
     RenderType getRenderType() const { return this->m_renderType; }
 
     // RapidJSON serialization, which is faster than nlohmann::json.
-    // This is important for the potentially large number of particles.
     //
-    // The hits can be left out, for the particle table (see writeParticleTable),
-    // which writes them all as one hit table instead.
-    template <typename WriterType> void writeJson(WriterType &writer, const bool includeHits = true) const {
+    // This leaves out the hits, as they are written for every particle at
+    // once, as one hit table (see writeParticleTable).
+    template <typename WriterType> void writeJson(WriterType &writer) const {
         writer.StartObject();
 
         writer.Key("id");
@@ -93,15 +92,6 @@ class Particle {
 
         writer.Key("label");
         writer.String(m_label.c_str(), static_cast<rapidjson::SizeType>(m_label.length()));
-
-        if (includeHits) {
-            writer.Key("hits");
-            writer.StartArray();
-            for (const auto &hit : m_hits) {
-                hit.writeJson(writer);
-            }
-            writer.EndArray();
-        }
 
         writer.Key("vertices");
         writer.StartArray();
@@ -204,7 +194,7 @@ template <typename WriterType> void writeParticleTable(WriterType &writer, const
     writer.Key("info");
     writer.StartArray();
     for (const auto &particle : particles)
-        particle.writeJson(writer, false);
+        particle.writeJson(writer);
     writer.EndArray();
 
     writer.Key("hits");

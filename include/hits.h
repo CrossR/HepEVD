@@ -32,9 +32,6 @@ namespace HepEVD {
 
 using HitProperties = std::map<std::tuple<std::string, PropertyType>, double>;
 
-// Forward declare function to write hit properties as JSON.
-template <typename WriterType> void writePropertiesJson(WriterType &writer, const HitProperties &properties);
-
 class Hit {
   public:
     Hit() : m_id(getUUID()), m_position(), m_energy(0.0) {}
@@ -73,43 +70,6 @@ class Hit {
             this->m_properties.insert(propValuePair);
 
         return;
-    }
-
-    // RapidJSON serialization, which is faster than nlohmann::json.
-    // This is important for the potentially large number of hits.
-    template <typename WriterType> void writeJson(WriterType &writer) const {
-        writer.StartObject();
-
-        writer.Key("id");
-        writer.String(m_id.c_str(), static_cast<rapidjson::SizeType>(m_id.length()));
-
-        writer.Key("position");
-        m_position.writeJson(writer);
-
-        if (m_width.x != 1.0 || m_width.y != 1.0 || m_width.z != 1.0) {
-            writer.Key("width");
-            m_width.writeJson(writer, false);
-        }
-
-        writer.Key("energy");
-        writeNumber(writer, m_energy);
-
-        if (!m_label.empty()) {
-            writer.Key("label");
-            writer.String(m_label.c_str(), static_cast<rapidjson::SizeType>(m_label.length()));
-        }
-
-        if (!m_properties.empty()) {
-            writer.Key("properties");
-            writePropertiesJson(writer, m_properties);
-        }
-
-        if (!m_colour.empty()) {
-            writer.Key("colour");
-            writer.String(m_colour.c_str(), static_cast<rapidjson::SizeType>(m_colour.length()));
-        }
-
-        writer.EndObject();
     }
 
     // Fallback JSON serialization using nlohmann::json.
@@ -201,18 +161,6 @@ class MCHit : public Hit {
         to_json(j, static_cast<const Hit &>(hitWithPDG));
     }
 
-    // Same again, for the faster RapidJSON serialisation.
-    template <typename WriterType> void writeJson(WriterType &writer) const {
-        if (this->hasPDG()) {
-            Hit::writeJson(writer);
-            return;
-        }
-
-        MCHit hitWithPDG(*this);
-        hitWithPDG.setPDG(0.0);
-        hitWithPDG.Hit::writeJson(writer);
-    }
-
   private:
     static HitProperties::key_type pdgKey() { return {"PDG", PropertyType::NUMERIC}; }
 };
@@ -222,31 +170,6 @@ inline void from_json(const json &j, MCHits &hits) {
     for (const auto &hit : j) {
         hits.push_back(MCHit(hit));
     }
-}
-
-template <typename WriterType>
-inline void writePropertiesJson(WriterType &writer, const HepEVD::HitProperties &properties) {
-    writer.StartArray();
-
-    for (const auto &pair : properties) {
-        const auto &key_tuple = pair.first;
-        const double &value = pair.second;
-        const std::string &prop_name = std::get<0>(key_tuple);
-        HepEVD::PropertyType prop_type = std::get<1>(key_tuple);
-
-        writer.StartArray();
-        writer.StartArray();
-        writer.String(prop_name.c_str(), static_cast<rapidjson::SizeType>(prop_name.length()));
-
-        std::string_view type_str = prop_type == HepEVD::PropertyType::NUMERIC ? "NUMERIC" : "CATEGORIC";
-        writer.String(type_str.data(), static_cast<rapidjson::SizeType>(type_str.length()));
-
-        writer.EndArray();
-        writeNumber(writer, value);
-        writer.EndArray();
-    }
-
-    writer.EndArray();
 }
 
 //
