@@ -30,8 +30,6 @@
 using json = nlohmann::json;
 
 #include "extern/httplib.h"
-#include "extern/rapidjson/stringbuffer.h"
-#include "extern/rapidjson/writer.h"
 
 namespace HepEVD {
 
@@ -198,8 +196,7 @@ class HepEVDServer {
     // match. Hits use the columnar hit table form, as they are by far the
     // largest part (see writeHitTable).
     std::string stateJson(const EventState &state) const {
-        rapidjson::StringBuffer buffer;
-        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+        JsonWriter writer;
 
         // If the state has no MC truth of its own, fall back to the event wide one.
         const std::string mcTruth = state.m_mcTruth.empty() ? this->getMCTruth() : state.m_mcTruth;
@@ -208,28 +205,28 @@ class HepEVDServer {
         const std::string markers = json(state.m_markers).dump();
         const std::string images = json(state.m_images).dump();
 
-        writer.StartObject();
+        writer.startObject();
 
-        writer.Key("name");
-        writer.String(state.m_name.c_str(), static_cast<rapidjson::SizeType>(state.m_name.length()));
-        writer.Key("mcTruth");
-        writer.String(mcTruth.c_str(), static_cast<rapidjson::SizeType>(mcTruth.length()));
+        writer.key("name");
+        writer.string(state.m_name);
+        writer.key("mcTruth");
+        writer.string(mcTruth);
 
-        writer.Key("hits");
+        writer.key("hits");
         writeHitTable<Hit>(writer, state.m_hits);
-        writer.Key("mcHits");
+        writer.key("mcHits");
         writeHitTable<MCHit>(writer, state.m_mcHits);
-        writer.Key("particles");
+        writer.key("particles");
         writeParticleTable(writer, state.m_particles);
 
-        writer.Key("markers");
-        writer.RawValue(markers.c_str(), markers.size(), rapidjson::kArrayType);
-        writer.Key("images");
-        writer.RawValue(images.c_str(), images.size(), rapidjson::kArrayType);
+        writer.key("markers");
+        writer.raw(markers);
+        writer.key("images");
+        writer.raw(images);
 
-        writer.EndObject();
+        writer.endObject();
 
-        return std::string(buffer.GetString(), buffer.GetSize());
+        return writer.take();
     }
 
     httplib::Server m_server;

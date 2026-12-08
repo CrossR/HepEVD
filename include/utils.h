@@ -7,12 +7,11 @@
 #define HEP_EVD_UTILS_H
 
 #include "config.h"
+#include "json_writer.h"
 
 #include "extern/httplib.h"
 #include "extern/json.hpp"
 using json = nlohmann::json;
-#include "extern/rapidjson/stringbuffer.h"
-#include "extern/rapidjson/writer.h"
 
 #include <algorithm>
 #include <array>
@@ -44,30 +43,6 @@ NLOHMANN_JSON_SERIALIZE_ENUM(HitType,
 enum class PropertyType { CATEGORIC, NUMERIC };
 NLOHMANN_JSON_SERIALIZE_ENUM(PropertyType,
                              {{PropertyType::CATEGORIC, "CATEGORIC"}, {PropertyType::NUMERIC, "NUMERIC"}});
-
-// Write a number for the compact RapidJSON output.
-//
-// Most values (positions, energies) start out as floats, but are stored as
-// doubles, so printing them in full takes ~17 digits (e.g.
-// 196.85772705078125), where 9 significant digits give back exactly the same
-// float. That is a big part of the output size, so use the shorter form when
-// it loses nothing. Anything else is written in full.
-template <typename WriterType> inline void writeNumber(WriterType &writer, const double value) {
-    const float asFloat = static_cast<float>(value);
-
-    if (!std::isfinite(value) || static_cast<double>(asFloat) != value) {
-        writer.Double(value);
-        return;
-    }
-
-    char buffer[32];
-    const int length = std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(asFloat));
-
-    // snprintf follows the locale, which may use a comma for the decimal point.
-    std::replace(buffer, buffer + length, ',', '.');
-
-    writer.RawValue(buffer, static_cast<size_t>(length), rapidjson::kNumberType);
-}
 
 // Forward declare enumToString, so we can use it in Position.
 template <typename EnumType> inline const std::string &enumToString(const EnumType &enumValue);
@@ -111,25 +86,25 @@ class Position {
 
     // When converting to JSON, we want to convert 2D positions to use
     // XY, not XZ.
-    template <typename WriterType> void writeJson(WriterType &writer) const {
-        writer.StartObject();
+    void writeJson(JsonWriter &writer) const {
+        writer.startObject();
 
         const bool is2D = this->dim == TWO_D;
-        writer.Key("x");
-        writeNumber(writer, this->x);
-        writer.Key("y");
-        writeNumber(writer, is2D ? this->z : this->y);
-        writer.Key("z");
-        writeNumber(writer, is2D ? 0.0 : this->z);
+        writer.key("x");
+        writer.number(this->x);
+        writer.key("y");
+        writer.number(is2D ? this->z : this->y);
+        writer.key("z");
+        writer.number(is2D ? 0.0 : this->z);
 
-        writer.Key("dim");
-        writer.String(is2D ? "2D" : "3D");
+        writer.key("dim");
+        writer.string(is2D ? "2D" : "3D");
 
-        writer.Key("hitType");
+        writer.key("hitType");
         const std::string &hitTypeString = enumToString(this->hitType);
-        writer.String(hitTypeString.c_str(), static_cast<rapidjson::SizeType>(hitTypeString.length()));
+        writer.string(hitTypeString);
 
-        writer.EndObject();
+        writer.endObject();
     }
 
     friend void to_json(json &j, const Position &pos) {

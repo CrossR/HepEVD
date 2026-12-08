@@ -12,8 +12,6 @@
 
 #include "extern/json.hpp"
 using json = nlohmann::json;
-#include "extern/rapidjson/stringbuffer.h"
-#include "extern/rapidjson/writer.h"
 
 #include <map>
 #include <stdexcept>
@@ -80,49 +78,49 @@ class Particle {
     void setRenderType(RenderType renderType) { this->m_renderType = renderType; }
     RenderType getRenderType() const { return this->m_renderType; }
 
-    // RapidJSON serialization, which is faster than nlohmann::json.
+    // Fast JSON output (see json_writer.h), which is far quicker than nlohmann::json.
     //
     // This leaves out the hits, as they are written for every particle at
     // once, as one hit table (see writeParticleTable).
-    template <typename WriterType> void writeJson(WriterType &writer) const {
-        writer.StartObject();
+    void writeJson(JsonWriter &writer) const {
+        writer.startObject();
 
-        writer.Key("id");
-        writer.String(m_id.c_str(), static_cast<rapidjson::SizeType>(m_id.length()));
+        writer.key("id");
+        writer.string(m_id);
 
-        writer.Key("label");
-        writer.String(m_label.c_str(), static_cast<rapidjson::SizeType>(m_label.length()));
+        writer.key("label");
+        writer.string(m_label);
 
-        writer.Key("vertices");
-        writer.StartArray();
+        writer.key("vertices");
+        writer.startArray();
         for (const auto &marker : m_vertices) {
             const Point &point = std::get<Point>(marker);
             point.writeJson(writer);
         }
-        writer.EndArray();
+        writer.endArray();
 
-        writer.Key("primary");
-        writer.Bool(m_primary);
+        writer.key("primary");
+        writer.boolean(m_primary);
 
-        writer.Key("interactionType");
+        writer.key("interactionType");
         const std::string &interactionTypeString = enumToString(m_interactionType);
-        writer.String(interactionTypeString.c_str(), static_cast<rapidjson::SizeType>(interactionTypeString.length()));
+        writer.string(interactionTypeString);
 
-        writer.Key("renderType");
+        writer.key("renderType");
         const std::string &renderTypeString = enumToString(m_renderType);
-        writer.String(renderTypeString.c_str(), static_cast<rapidjson::SizeType>(renderTypeString.length()));
+        writer.string(renderTypeString);
 
-        writer.Key("parentID");
-        writer.String(m_parentID.c_str(), static_cast<rapidjson::SizeType>(m_parentID.length()));
+        writer.key("parentID");
+        writer.string(m_parentID);
 
-        writer.Key("childIDs");
-        writer.StartArray();
+        writer.key("childIDs");
+        writer.startArray();
         for (const auto &childID : m_childIDs) {
-            writer.String(childID.c_str(), static_cast<rapidjson::SizeType>(childID.length()));
+            writer.string(childID);
         }
-        writer.EndArray();
+        writer.endArray();
 
-        writer.EndObject();
+        writer.endObject();
     }
 
     // Define to_json and from_json for Particle.
@@ -179,7 +177,7 @@ using Particles = std::vector<Particle>;
 //     "hits": <hit table>,                        (every particle's hits)
 //     "offsets": [0, n1, n1 + n2, ...]            (particle i has hits [offsets[i], offsets[i + 1]))
 //   }
-template <typename WriterType> void writeParticleTable(WriterType &writer, const Particles &particles) {
+inline void writeParticleTable(JsonWriter &writer, const Particles &particles) {
     std::vector<const Hit *> hits;
     std::vector<size_t> offsets = {0};
 
@@ -189,24 +187,24 @@ template <typename WriterType> void writeParticleTable(WriterType &writer, const
         offsets.push_back(hits.size());
     }
 
-    writer.StartObject();
+    writer.startObject();
 
-    writer.Key("info");
-    writer.StartArray();
+    writer.key("info");
+    writer.startArray();
     for (const auto &particle : particles)
         particle.writeJson(writer);
-    writer.EndArray();
+    writer.endArray();
 
-    writer.Key("hits");
+    writer.key("hits");
     writeHitTable<Hit>(writer, hits);
 
-    writer.Key("offsets");
-    writer.StartArray();
+    writer.key("offsets");
+    writer.startArray();
     for (const auto offset : offsets)
-        writer.Uint64(offset);
-    writer.EndArray();
+        writer.integer(offset);
+    writer.endArray();
 
-    writer.EndObject();
+    writer.endObject();
 }
 
 inline void to_json(json &j, const Particles &particles) {

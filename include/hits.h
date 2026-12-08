@@ -15,8 +15,6 @@
 
 #include "extern/json.hpp"
 using json = nlohmann::json;
-#include "extern/rapidjson/stringbuffer.h"
-#include "extern/rapidjson/writer.h"
 
 #include <future>
 #include <map>
@@ -212,26 +210,26 @@ class CategoricalColumn {
     // Is every value the same, empty string? (i.e. there is nothing to write)
     bool allEmpty() const { return m_names.empty() || (m_names.size() == 1 && m_names[0].empty()); }
 
-    template <typename WriterType> void writeJson(WriterType &writer) const {
-        writer.StartObject();
+    void writeJson(JsonWriter &writer) const {
+        writer.startObject();
 
-        writer.Key("names");
-        writer.StartArray();
+        writer.key("names");
+        writer.startArray();
         for (const auto &name : m_names)
-            writer.String(name.c_str(), static_cast<rapidjson::SizeType>(name.length()));
-        writer.EndArray();
+            writer.string(name);
+        writer.endArray();
 
-        writer.Key("index");
+        writer.key("index");
         if (m_names.size() <= 1) {
-            writer.Uint(0);
+            writer.integer(0);
         } else {
-            writer.StartArray();
+            writer.startArray();
             for (const auto index : m_index)
-                writer.Uint(index);
-            writer.EndArray();
+                writer.integer(index);
+            writer.endArray();
         }
 
-        writer.EndObject();
+        writer.endObject();
     }
 
   private:
@@ -242,8 +240,7 @@ class CategoricalColumn {
 
 // Write the given hits as a hit table. HitT is either Hit or MCHit: every MC
 // hit is given a PDG, as the web UI expects one (0 if it is not set).
-template <typename HitT, typename WriterType>
-void writeHitTable(WriterType &writer, const std::vector<const HitT *> &hits) {
+template <typename HitT> void writeHitTable(JsonWriter &writer, const std::vector<const HitT *> &hits) {
     constexpr bool isMC = std::is_same_v<HitT, MCHit>;
     const size_t numHits = hits.size();
 
@@ -256,13 +253,12 @@ void writeHitTable(WriterType &writer, const std::vector<const HitT *> &hits) {
 
     // Write one array of numbers, i.e. the x positions of every hit.
     auto numberColumn = [&hits](auto getValue) {
-        rapidjson::StringBuffer buffer;
-        rapidjson::Writer<rapidjson::StringBuffer> columnWriter(buffer);
-        columnWriter.StartArray();
+        JsonWriter columnWriter;
+        columnWriter.startArray();
         for (const auto *hit : hits)
-            writeNumber(columnWriter, getValue(*hit));
-        columnWriter.EndArray();
-        return std::string(buffer.GetString(), buffer.GetSize());
+            columnWriter.number(getValue(*hit));
+        columnWriter.endArray();
+        return columnWriter.take();
     };
 
     // Formatting the numbers is the slowest part, so write the position and
@@ -311,79 +307,79 @@ void writeHitTable(WriterType &writer, const std::vector<const HitT *> &hits) {
         }
     }
 
-    writer.StartObject();
+    writer.startObject();
 
-    writer.Key("count");
-    writer.Uint64(numHits);
+    writer.key("count");
+    writer.integer(numHits);
 
     const char *numberColumnNames[4] = {"x", "y", "z", "energy"};
     for (int i = 0; i < 4; i++) {
         const std::string column = numberColumns[i].get();
-        writer.Key(numberColumnNames[i]);
-        writer.RawValue(column.c_str(), column.size(), rapidjson::kArrayType);
+        writer.key(numberColumnNames[i]);
+        writer.raw(column);
     }
 
-    writer.Key("dim");
+    writer.key("dim");
     dims.writeJson(writer);
-    writer.Key("hitType");
+    writer.key("hitType");
     hitTypes.writeJson(writer);
 
     if (!labels.allEmpty()) {
-        writer.Key("label");
+        writer.key("label");
         labels.writeJson(writer);
     }
 
     if (!colours.allEmpty()) {
-        writer.Key("colour");
+        writer.key("colour");
         colours.writeJson(writer);
     }
 
     if (hasWidth) {
         const char *axes[3] = {"x", "y", "z"};
-        writer.Key("width");
-        writer.StartObject();
+        writer.key("width");
+        writer.startObject();
         for (int axis = 0; axis < 3; axis++) {
-            writer.Key(axes[axis]);
-            writer.StartArray();
+            writer.key(axes[axis]);
+            writer.startArray();
             for (const auto *hit : hits)
-                writeNumber(writer, getXYZ(hit->getWidth())[axis]);
-            writer.EndArray();
+                writer.number(getXYZ(hit->getWidth())[axis]);
+            writer.endArray();
         }
-        writer.EndObject();
+        writer.endObject();
     }
 
-    writer.Key("properties");
-    writer.StartArray();
+    writer.key("properties");
+    writer.startArray();
     for (const auto &[key, indicesValues] : properties) {
         const auto &[name, type] = key;
         const auto &[indices, values] = indicesValues;
 
-        writer.StartObject();
-        writer.Key("name");
-        writer.String(name.c_str(), static_cast<rapidjson::SizeType>(name.length()));
-        writer.Key("type");
-        writer.String(type == PropertyType::NUMERIC ? "NUMERIC" : "CATEGORIC");
+        writer.startObject();
+        writer.key("name");
+        writer.string(name);
+        writer.key("type");
+        writer.string(type == PropertyType::NUMERIC ? "NUMERIC" : "CATEGORIC");
 
-        writer.Key("index");
-        writer.StartArray();
+        writer.key("index");
+        writer.startArray();
         for (const auto index : indices)
-            writer.Uint64(index);
-        writer.EndArray();
+            writer.integer(index);
+        writer.endArray();
 
-        writer.Key("value");
-        writer.StartArray();
+        writer.key("value");
+        writer.startArray();
         for (const auto value : values)
-            writeNumber(writer, value);
-        writer.EndArray();
-        writer.EndObject();
+            writer.number(value);
+        writer.endArray();
+        writer.endObject();
     }
-    writer.EndArray();
+    writer.endArray();
 
-    writer.EndObject();
+    writer.endObject();
 }
 
 // Convenience overload, for a plain list of hits.
-template <typename HitT, typename WriterType> void writeHitTable(WriterType &writer, const std::vector<HitT> &hits) {
+template <typename HitT> void writeHitTable(JsonWriter &writer, const std::vector<HitT> &hits) {
     std::vector<const HitT *> hitPtrs;
     hitPtrs.reserve(hits.size());
     for (const auto &hit : hits)
