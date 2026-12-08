@@ -18,6 +18,7 @@
 #include "utils.h"
 
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
@@ -32,6 +33,51 @@ using json = nlohmann::json;
 #include "extern/httplib.h"
 
 namespace HepEVD {
+
+// Is something already listening on this port, on any address the host
+// resolves to? A failed bind isn't enough to tell: "localhost" is both
+// 127.0.0.1 and ::1, and the server only binds one of them, so two servers
+// could otherwise share a port, one on each.
+inline bool portInUse(const std::string &host, const int port) {
+#ifdef _WIN32
+    (void)host;
+    (void)port;
+    return false;
+#else
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+
+    addrinfo *results = nullptr;
+    if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &results) != 0)
+        return false;
+
+    bool inUse = false;
+    for (const addrinfo *address = results; address && !inUse; address = address->ai_next) {
+        const int sock = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+        if (sock < 0)
+            continue;
+
+        // Don't block, so an address that never answers can't hang start up.
+        fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) | O_NONBLOCK);
+
+        if (connect(sock, address->ai_addr, address->ai_addrlen) == 0) {
+            inUse = true;
+        } else if (errno == EINPROGRESS) {
+            pollfd pfd{sock, POLLOUT, 0};
+            int error = 0;
+            socklen_t length = sizeof(error);
+            if (poll(&pfd, 1, 250) > 0 && getsockopt(sock, SOL_SOCKET, SO_ERROR, &error, &length) == 0)
+                inUse = error == 0;
+        }
+
+        close(sock);
+    }
+
+    freeaddrinfo(results);
+    return inUse;
+#endif
+}
 
 class HepEVDServer {
   public:
@@ -502,7 +548,8 @@ inline void HepEVDServer::startServer() {
 
     this->registerRoutes();
 
-    // Since the port may be in use, keep trying successive ports until one binds.
+    // Since the port may be in use, keep trying successive ports until one is
+    // free and binds.
     const std::string host = HOST();
     const int startPort = EVD_PORT();
     const int maxAttempts = 100;
@@ -511,6 +558,9 @@ inline void HepEVDServer::startServer() {
     bool bound = false;
 
     for (int attempt = 0; attempt < maxAttempts; ++attempt, ++port) {
+        if (portInUse(host, port))
+            continue;
+
         if (this->m_server.bind_to_port(host, port)) {
             bound = true;
             break;
