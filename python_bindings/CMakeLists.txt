@@ -104,14 +104,16 @@ nanobind_add_stub(
     _hepevd_impl_stub
     MODULE _hepevd_impl
     DEPENDS _hepevd_impl
-    OUTPUT __init__.pyi
+    OUTPUT _hepevd_impl.pyi
     PYTHON_PATH $<TARGET_FILE_DIR:_hepevd_impl>
     MARKER_FILE py.typed
     INCLUDE_PRIVATE true
     VERBOSE false
 )
 
-# Install the python typing stub
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/HepEVD/__init__.py" DESTINATION HepEVD)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/__init__.pyi DESTINATION HepEVD)
+# Install the pure-Python part of the package, and the typing stub for the
+# compiled core. (The Python files carry their own type hints.)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/HepEVD/" DESTINATION HepEVD
+        FILES_MATCHING PATTERN "*.py" PATTERN "__pycache__" EXCLUDE)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/_hepevd_impl.pyi DESTINATION HepEVD)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/py.typed DESTINATION HepEVD)

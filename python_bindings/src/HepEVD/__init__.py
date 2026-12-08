@@ -1,30 +1,93 @@
-import os
-import pathlib
-import sys
+"""HepEVD: a web-based event display for particle physics data.
 
-# Import the C++ extension module and expose all its symbols
-try:
-    from . import _hepevd_impl
+Set a geometry, add hits / particles / markers / images, then start the server
+and open the printed address in a browser:
 
-    # Bring all symbols into the HepEVD namespace
-    for name in dir(_hepevd_impl):
-        if not name.startswith('__'):
-            globals()[name] = getattr(_hepevd_impl, name)
+    >>> import HepEVD
+    >>> HepEVD.set_geometry("dunefd_1x2x6")
+    >>> HepEVD.add_hits(hits)  # list, numpy array, torch tensor, DataFrame...
+    >>> HepEVD.start_server()
 
-    # Keep a reference to the module
-    globals()['_hepevd_impl'] = _hepevd_impl
+Use save_state between steps to view each step separately in the UI.
+"""
 
-except ImportError as e:
-    # Simple error reporting is sufficient now that we know the issue
-    print(f"ERROR: Failed to import HepEVD C++ extension: {e}", file=sys.stderr)
-    raise
+import os as _os
+import pathlib as _pathlib
 
-# Set up web folder path for the server
-if not os.environ.get("HEP_EVD_WEB_FOLDER"):
-    web_path = (pathlib.Path(__file__).parent / "web").resolve()
-    os.environ["HEP_EVD_WEB_FOLDER"] = str(web_path)
+from . import _hepevd_impl
+from ._api import (
+    Particle,
+    add_hit_properties,
+    add_hits,
+    add_image,
+    add_markers,
+    add_mc,
+    add_particles,
+    make_particles,
+    set_config,
+    set_geometry,
+)
+from ._hepevd_impl import (
+    BoxVolume,
+    HitDimension,
+    HitType,
+    InteractionType,
+    Line,
+    Marker,
+    Point,
+    Position,
+    Rectangle2DVolume,
+    RenderType,
+    Ring,
+    TrapezoidVolume,
+    __version__,
+    clear_state,
+    is_initialised,
+    list_detectors,
+    reset_server,
+    save_state,
+    set_mc_string,
+    set_verbose,
+    start_server,
+)
 
-# Clean up imports
-del os
-del pathlib
-del sys
+__all__ = [
+    # Setup
+    "set_geometry",
+    "list_detectors",
+    "set_config",
+    "set_verbose",
+    "is_initialised",
+    # Data
+    "add_hits",
+    "add_mc",
+    "add_hit_properties",
+    "add_particles",
+    "make_particles",
+    "add_markers",
+    "add_image",
+    "set_mc_string",
+    # States and the server
+    "save_state",
+    "clear_state",
+    "reset_server",
+    "start_server",
+    # Classes and enums
+    "Particle",
+    "Marker",
+    "Point",
+    "Line",
+    "Ring",
+    "Position",
+    "BoxVolume",
+    "TrapezoidVolume",
+    "Rectangle2DVolume",
+    "HitType",
+    "HitDimension",
+    "InteractionType",
+    "RenderType",
+]
+
+# The server serves the web UI from the copy installed alongside this package.
+if not _os.environ.get("HEP_EVD_WEB_FOLDER"):
+    _os.environ["HEP_EVD_WEB_FOLDER"] = str((_pathlib.Path(__file__).parent / "web").resolve())
