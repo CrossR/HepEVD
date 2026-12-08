@@ -108,6 +108,14 @@ async function getDataWithProgress(url) {
   return JSON.parse(result);
 }
 
+// State files written by /writeOutAllStates store the MC truth at the top
+// level, rather than in a stateInfo object, so handle both.
+function getStateInfo(stateData) {
+  if (stateData.stateInfo) return stateData.stateInfo;
+
+  return { name: stateData.name ?? "", mcTruth: stateData.mcTruth ?? "" };
+}
+
 // Simple function to pull down all data from the server.
 async function loadServerData() {
   let detectorGeometry = getDataWithProgress("geometry");
@@ -172,7 +180,7 @@ async function updateExternalData() {
     particles: newStateData.particles,
     images: newStateData.images || [],
     detectorGeometry: hepEVD_GLOBAL_STATE.state.detectorGeometry,
-    stateInfo: newStateData.stateInfo || { mcTruth: "" },
+    stateInfo: getStateInfo(newStateData),
     config: hepEVD_GLOBAL_STATE.state.config || {},
   };
 }
@@ -242,7 +250,7 @@ async function loadExternalData(url) {
     particles: lastStateData.particles,
     images: lastStateData.images || [],
     detectorGeometry: result.detectorGeometry,
-    stateInfo: lastStateData.stateInfo || { mcTruth: "" },
+    stateInfo: getStateInfo(lastStateData),
     config: result.config || {},
     rootUrl: result.root_url,
   };
