@@ -222,16 +222,32 @@ export function drawLines(lines, group) {
   if (usingLut) {
     let minColourValue = Infinity;
     let maxColourValue = Number.NEGATIVE_INFINITY;
-    pointColours.forEach((value) => {
+    lineColours.forEach((value) => {
       if (value < minColourValue) minColourValue = value;
       if (value > maxColourValue) maxColourValue = value;
     });
+    lut.setMin(minColourValue);
     lut.setMax(maxColourValue);
   }
 
-  const lineMaterial = new LineMaterial({
-    linewidth: MARKER_CONFIG["line"].size,
-  });
+  // The colour lives on the material, so each colour needs its own material.
+  const lineMaterials = new Map();
+  const getLineMaterial = (colour) => {
+    const key = colour.getHexString();
+
+    if (!lineMaterials.has(key)) {
+      lineMaterials.set(
+        key,
+        new LineMaterial({
+          color: colour,
+          linewidth: MARKER_CONFIG["line"].size,
+        }),
+      );
+    }
+
+    return lineMaterials.get(key);
+  };
+
   const lineObjects = [];
 
   lines.forEach(function (line, index) {
@@ -239,14 +255,12 @@ export function drawLines(lines, group) {
     const end = line.end;
     const points = [start.x, start.y, start.z, end.x, end.y, end.z];
 
-    if (usingLut) {
-      lineMaterial.color = lut.getColor(lineColours[index]);
-    } else {
-      lineMaterial.color = new THREE.Color(lineColours[index]);
-    }
+    const colour = usingLut
+      ? lut.getColor(lineColours[index]).clone()
+      : new THREE.Color(lineColours[index]);
 
     const lineGeo = new LineGeometry().setPositions(points);
-    const lineObj = new Line2(lineGeo, lineMaterial);
+    const lineObj = new Line2(lineGeo, getLineMaterial(colour));
 
     lineObj.computeLineDistances();
     lineObj.scale.set(1, 1, 1);
