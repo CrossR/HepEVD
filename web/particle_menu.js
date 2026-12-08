@@ -51,7 +51,8 @@ function createMenuItem(
   let totalNumHits = particle.hits.length;
   const elementList = document.createElement("ul");
 
-  particle.childIDs
+  // Sort a copy, largest child first, so the particle data isn't changed.
+  [...particle.childIDs]
     .sort((a, b) => {
       const particleA = particlesMap.get(a);
       const particleB = particlesMap.get(b);
@@ -64,9 +65,9 @@ function createMenuItem(
         return -1;
       }
 
-      return particleA.hits.length < particleB.hits.length;
+      return particleB.hits.length - particleA.hits.length;
     })
-    .map((childID) => {
+    .forEach((childID) => {
       const childParticle = particlesMap.get(childID);
 
       // INFO: Likely a particle with no valid hits for this dimension.
