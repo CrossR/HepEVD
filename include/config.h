@@ -13,7 +13,7 @@
 // top-level CMakeLists.txt reads it from here.
 #define HEP_EVD_VERSION_MAJOR 0
 #define HEP_EVD_VERSION_MINOR 6
-#define HEP_EVD_VERSION_PATCH 0
+#define HEP_EVD_VERSION_PATCH 1
 
 #define HEP_EVD_STRINGIFY_IMPL(x) #x
 #define HEP_EVD_STRINGIFY(x) HEP_EVD_STRINGIFY_IMPL(x)
