@@ -232,6 +232,7 @@ inline void HepEVDServer::registerRoutes() {
             this->addHits(hits);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
@@ -248,6 +249,7 @@ inline void HepEVDServer::registerRoutes() {
             this->addMCHits(mcHits);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
@@ -270,6 +272,7 @@ inline void HepEVDServer::registerRoutes() {
             this->addParticles(particles);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
@@ -286,6 +289,7 @@ inline void HepEVDServer::registerRoutes() {
             this->addMarkers(markers);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
@@ -302,6 +306,7 @@ inline void HepEVDServer::registerRoutes() {
             this->addImages(images);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
@@ -318,6 +323,7 @@ inline void HepEVDServer::registerRoutes() {
             this->m_geometry = DetectorGeometry(vols);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
@@ -445,6 +451,7 @@ inline void HepEVDServer::registerRoutes() {
             this->swapEventState(id);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });
@@ -454,6 +461,7 @@ inline void HepEVDServer::registerRoutes() {
             this->swapEventState(req.path_params.at("name"));
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
+            res.status = 400;
             res.set_content("Error: " + std::string(e.what()), "text/plain");
         }
     });

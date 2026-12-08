@@ -158,12 +158,16 @@ using Positions = std::vector<Position>;
 // Defaults to the configured host / port (see config.h). If the server had to
 // fall back to a different port, as its preferred one was in use, pass that
 // port explicitly.
+//
+// Returns true only if the server received and accepted the data.
 template <typename T>
 bool postData(const std::string &endPoint, const T &data, const std::string &host = HOST(),
               const int port = EVD_PORT()) {
     httplib::Client cli(host, port);
     auto res = cli.Post(endPoint, json(data).dump(), "application/json");
-    return res.error() == httplib::Error::Success;
+
+    // Check both that the request got there, and that the server accepted it.
+    return res && res->status >= 200 && res->status < 300;
 }
 
 // Very basic (random, v4-style) UUID generator.
