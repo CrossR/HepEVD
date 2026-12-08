@@ -116,7 +116,10 @@ class Position {
 
     // When converting to JSON, we want to convert 2D positions to use
     // XY, not XZ.
-    template <typename WriterType> void writeJson(WriterType &writer) const {
+    //
+    // The dimension and hit type can be left out where they aren't needed,
+    // e.g. for a hit width, which is only ever used for its size.
+    template <typename WriterType> void writeJson(WriterType &writer, const bool includeType = true) const {
         writer.StartObject();
 
         const bool is2D = this->dim == TWO_D;
@@ -126,6 +129,11 @@ class Position {
         writeNumber(writer, is2D ? this->z : this->y);
         writer.Key("z");
         writeNumber(writer, is2D ? 0.0 : this->z);
+
+        if (!includeType) {
+            writer.EndObject();
+            return;
+        }
 
         writer.Key("dim");
         writer.String(is2D ? "2D" : "3D");

@@ -82,7 +82,7 @@ class Hit {
 
         if (m_width.x != 1.0 || m_width.y != 1.0 || m_width.z != 1.0) {
             writer.Key("width");
-            m_width.writeJson(writer);
+            m_width.writeJson(writer, false);
         }
 
         writer.Key("energy");
