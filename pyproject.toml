@@ -55,8 +55,7 @@ result = "{major}.{minor}.{patch}"
 build-verbosity = 1
 
 [tool.cibuildwheel.macos]
-# Build for Intel Macs too, not just the (Apple Silicon) runner itself.
-archs = ["x86_64", "arm64"]
+archs = ["arm64"]
 
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "11.00"
