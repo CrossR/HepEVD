@@ -27,14 +27,22 @@ namespace HepEVD_py {
 // so the data can always be read as a flat row-major buffer.
 template <typename... Args> using DoubleArray = nb::ndarray<const double, nb::c_contig, nb::device::cpu, Args...>;
 
-bool isArrayOrList(nb::handle obj) { return nb::isinstance<nb::list>(obj) || nb::isinstance<nb::ndarray<>>(obj); }
+bool isSequence(nb::handle obj) { return nb::isinstance<nb::list>(obj) || nb::isinstance<nb::tuple>(obj); }
+
+bool isArrayOrList(nb::handle obj) { return isSequence(obj) || nb::isinstance<nb::ndarray<nb::ro>>(obj); }
+
+nb::list asList(nb::handle obj) {
+    if (nb::isinstance<nb::list>(obj))
+        return nb::borrow<nb::list>(obj);
+    return nb::steal<nb::list>(PySequence_List(obj.ptr()));
+}
 
 std::vector<double> getItems(nb::handle obj, int index, int size) {
 
     if (!isArrayOrList(obj))
         throw std::runtime_error("HepEVD: Object must be an array or list");
 
-    if (nb::isinstance<nb::ndarray<>>(obj)) {
+    if (nb::isinstance<nb::ndarray<nb::ro>>(obj)) {
         const auto array = nb::cast<DoubleArray<>>(obj);
         const size_t offset = static_cast<size_t>(index) * size;
 
@@ -46,7 +54,7 @@ std::vector<double> getItems(nb::handle obj, int index, int size) {
         return std::vector<double>(data + offset, data + offset + size);
     }
 
-    nb::list list = nb::cast<nb::list>(obj);
+    nb::list list = asList(obj);
 
     if (index >= 0 && static_cast<size_t>(index) < list.size() && isArrayOrList(list[index]))
         return getItems(list[index], 0, size);
@@ -68,7 +76,7 @@ DoubleTable getTable(nb::handle obj) {
 
     DoubleTable table;
 
-    if (nb::isinstance<nb::ndarray<>>(obj)) {
+    if (nb::isinstance<nb::ndarray<nb::ro>>(obj)) {
         const auto array = nb::cast<DoubleArray<nb::ndim<2>>>(obj);
         table.rows = array.shape(0);
         table.cols = array.shape(1);
@@ -76,10 +84,10 @@ DoubleTable getTable(nb::handle obj) {
         return table;
     }
 
-    if (!nb::isinstance<nb::list>(obj))
+    if (!isSequence(obj))
         throw std::runtime_error("HepEVD: Input must be a 2D array or list");
 
-    nb::list list = nb::cast<nb::list>(obj);
+    nb::list list = asList(obj);
     table.rows = list.size();
 
     if (table.rows == 0)
@@ -113,10 +121,34 @@ DoubleTable getTable(nb::handle obj) {
     return table;
 }
 
+std::vector<double> getColumn(nb::handle obj) {
+
+    if (nb::isinstance<nb::ndarray<nb::ro>>(obj)) {
+        const auto array = nb::cast<DoubleArray<>>(obj);
+
+        if (array.ndim() != 1)
+            throw std::runtime_error("HepEVD: Expected a 1D array, not " + std::to_string(array.ndim()) + "D");
+
+        return std::vector<double>(array.data(), array.data() + array.size());
+    }
+
+    if (!isSequence(obj))
+        throw std::runtime_error("HepEVD: Expected a 1D list or array");
+
+    nb::list list = asList(obj);
+    std::vector<double> items;
+    items.reserve(list.size());
+
+    for (size_t i = 0; i < list.size(); i++)
+        items.push_back(nb::cast<double>(list[i]));
+
+    return items;
+}
+
 BasicSizeInfo getBasicSizeInfo(nb::handle obj) {
 
-    if (nb::isinstance<nb::list>(obj)) {
-        nb::list list = nb::cast<nb::list>(obj);
+    if (isSequence(obj)) {
+        nb::list list = asList(obj);
         BasicSizeInfo size({static_cast<int>(list.size())});
 
         if (list.size() == 0)
@@ -133,8 +165,8 @@ BasicSizeInfo getBasicSizeInfo(nb::handle obj) {
         }
 
         return size;
-    } else if (nb::isinstance<nb::ndarray<>>(obj)) {
-        nb::ndarray<> array = nb::cast<nb::ndarray<>>(obj);
+    } else if (nb::isinstance<nb::ndarray<nb::ro>>(obj)) {
+        nb::ndarray<nb::ro> array = nb::cast<nb::ndarray<nb::ro>>(obj);
         return BasicSizeInfo(array.shape_ptr(), array.shape_ptr() + array.ndim());
     }
 

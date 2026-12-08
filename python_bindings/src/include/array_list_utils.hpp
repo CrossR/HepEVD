@@ -26,13 +26,33 @@ struct DoubleTable {
 };
 
 /**
- * Check if the given object is an ndarray or a list.
+ * Check if the given object is a Python list or tuple.
  *
  * @param obj The object to check
  *
- * @return True if the object is an ndarray or a list, false otherwise
+ * @return True if the object is a list or tuple, false otherwise
+ */
+bool isSequence(nb::handle obj);
+
+/**
+ * Check if the given object is an ndarray, a list or a tuple.
+ *
+ * @param obj The object to check
+ *
+ * @return True if the object is an ndarray, list or tuple, false otherwise
  */
 bool isArrayOrList(nb::handle obj);
+
+/**
+ * Read a 1D list / tuple / array (any dtype) as a vector of doubles.
+ *
+ * @param obj The handle object to convert
+ *
+ * @return The values
+ *
+ * @throws std::runtime_error if the input is not 1D
+ */
+std::vector<double> getColumn(nb::handle obj);
 
 /**
  * Retrieves items from the given object based on index and size.
