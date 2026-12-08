@@ -507,6 +507,14 @@ export class RenderState {
     ) {
       dropDownButton.style.display = "none";
 
+      // Clear out anything left over from a previous state, so it can't be
+      // shown, along with that state's particle menu.
+      [this.hitGroup, this.mcHitGroup, this.markerGroup].forEach((group) =>
+        this.disposeGroup(group),
+      );
+      setupParticleMenu(this);
+      this.triggerEvent("change");
+
       return;
     } else {
       dropDownButton.style.display = "grid";
