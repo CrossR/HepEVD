@@ -2,6 +2,7 @@
 // Data Loader
 //
 
+import { decodeState } from "./state_format.js";
 import { addCitation } from "./ui.js";
 
 // This is a global variable that will be used to store the state of the event
@@ -115,56 +116,41 @@ async function getDataWithProgress(url) {
   return JSON.parse(result);
 }
 
-// State files written by /writeOutAllStates store the MC truth at the top
-// level, rather than in a stateInfo object, so handle both.
-function getStateInfo(stateData) {
-  if (stateData.stateInfo) return stateData.stateInfo;
+/**
+ * Turn a state (from /state, or a saved state file) into the data the web UI
+ * uses, alongside the detector geometry and config.
+ *
+ * @param {Object} rawState - The state, as sent by the server.
+ * @param {Object} detectorGeometry - The detector geometry.
+ * @param {Object} config - The GUI config.
+ * @param {Object} stateInfo - The state info, if known (else built from the state).
+ * @returns {Object} The data for the web UI.
+ */
+function toEventData(rawState, detectorGeometry, config, stateInfo) {
+  const state = decodeState(rawState);
 
-  return { name: stateData.name ?? "", mcTruth: stateData.mcTruth ?? "" };
+  return {
+    hits: state.hits,
+    mcHits: state.mcHits,
+    markers: state.markers,
+    particles: state.particles,
+    images: state.images,
+    detectorGeometry: detectorGeometry,
+    stateInfo: stateInfo ?? { name: state.name, mcTruth: state.mcTruth },
+    config: config ?? {},
+  };
 }
 
 // Simple function to pull down all data from the server.
 async function loadServerData() {
-  let detectorGeometry = getDataWithProgress("geometry");
-  let hits = getDataWithProgress("hits");
-  let mcHits = getDataWithProgress("mcHits");
-  let markers = getDataWithProgress("markers");
-  let particles = getDataWithProgress("particles");
-  let images = getDataWithProgress("images");
-  let stateInfo = getDataWithProgress("stateInfo");
-  let config = getDataWithProgress("config");
-
-  // Wait for all the data to be loaded.
-  [
-    hits,
-    mcHits,
-    markers,
-    particles,
-    images,
-    detectorGeometry,
-    stateInfo,
-    config,
-  ] = await Promise.all([
-    hits,
-    mcHits,
-    markers,
-    particles,
-    images,
-    detectorGeometry,
-    stateInfo,
-    config,
+  const [state, detectorGeometry, stateInfo, config] = await Promise.all([
+    getDataWithProgress("state"),
+    getDataWithProgress("geometry"),
+    getDataWithProgress("stateInfo"),
+    getDataWithProgress("config"),
   ]);
 
-  return {
-    hits: hits,
-    mcHits: mcHits,
-    markers: markers,
-    particles: particles,
-    images: images,
-    detectorGeometry: detectorGeometry,
-    stateInfo: stateInfo,
-    config: config,
-  };
+  return toEventData(state, detectorGeometry, config, stateInfo);
 }
 
 /**
@@ -190,16 +176,11 @@ async function updateExternalData() {
   const newDataUrl = getStateUrl(newData, hepEVD_GLOBAL_STATE.state.rootUrl);
   const newStateData = await getDataWithProgress(newDataUrl);
 
-  return {
-    hits: newStateData.hits,
-    mcHits: newStateData.mcHits,
-    markers: newStateData.markers,
-    particles: newStateData.particles,
-    images: newStateData.images || [],
-    detectorGeometry: hepEVD_GLOBAL_STATE.state.detectorGeometry,
-    stateInfo: getStateInfo(newStateData),
-    config: hepEVD_GLOBAL_STATE.state.config || {},
-  };
+  return toEventData(
+    newStateData,
+    hepEVD_GLOBAL_STATE.state.detectorGeometry,
+    hepEVD_GLOBAL_STATE.state.config,
+  );
 }
 
 // Load data from an external URL, i.e. a GitHub Gist.
@@ -233,8 +214,13 @@ async function loadExternalData(url) {
     !result.hasOwnProperty("numberOfStates") &&
     !result.hasOwnProperty("states")
   ) {
-    // This is the first format, so just return the data.
-    return result;
+    // This is the first format, so just use the data.
+    return toEventData(
+      result,
+      result.detectorGeometry,
+      result.config,
+      result.stateInfo,
+    );
   }
 
   // This is the second format, so we need to load the data the final event state.
@@ -267,17 +253,7 @@ async function loadExternalData(url) {
     addCitation(result.citation.text, result.citation.url);
   }
 
-  return {
-    hits: lastStateData.hits,
-    mcHits: lastStateData.mcHits,
-    markers: lastStateData.markers,
-    particles: lastStateData.particles,
-    images: lastStateData.images || [],
-    detectorGeometry: result.detectorGeometry,
-    stateInfo: getStateInfo(lastStateData),
-    config: result.config || {},
-    rootUrl: rootUrl,
-  };
+  return toEventData(lastStateData, result.detectorGeometry, result.config);
 }
 
 // Top-level function to load data from the server or from a GitHub Gist URL.

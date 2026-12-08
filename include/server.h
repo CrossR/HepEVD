@@ -193,22 +193,43 @@ class HepEVDServer {
     // appends handlers rather than replacing them.
     void registerRoutes();
 
-    // Serialise a JSON object, adding the state's hits, MC hits and particles.
-    // Those are by far the largest parts, so use the faster and more compact
-    // RapidJSON output, as the individual endpoints do.
-    static std::string withHitArrays(const json &output, const EventState &state) {
-        std::string result = output.dump();
-        result.pop_back(); // Drop the closing brace, to add more keys.
+    // Serialise a whole event state, for the web UI. This is used both for the
+    // /state endpoint and the files from /writeOutAllStates, so the two always
+    // match. Hits use the columnar hit table form, as they are by far the
+    // largest part (see writeHitTable).
+    std::string stateJson(const EventState &state) const {
+        rapidjson::StringBuffer buffer;
+        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
 
-        if (!output.empty())
-            result += ",";
+        // If the state has no MC truth of its own, fall back to the event wide one.
+        const std::string mcTruth = state.m_mcTruth.empty() ? this->getMCTruth() : state.m_mcTruth;
 
-        result += "\"hits\":" + parallel_to_json_array<Hits>(state.m_hits);
-        result += ",\"mcHits\":" + parallel_to_json_array<MCHits>(state.m_mcHits);
-        result += ",\"particles\":" + parallel_to_json_array<Particles>(state.m_particles);
-        result += "}";
+        // Markers and images are small, so use their existing JSON output.
+        const std::string markers = json(state.m_markers).dump();
+        const std::string images = json(state.m_images).dump();
 
-        return result;
+        writer.StartObject();
+
+        writer.Key("name");
+        writer.String(state.m_name.c_str(), static_cast<rapidjson::SizeType>(state.m_name.length()));
+        writer.Key("mcTruth");
+        writer.String(mcTruth.c_str(), static_cast<rapidjson::SizeType>(mcTruth.length()));
+
+        writer.Key("hits");
+        writeHitTable<Hit>(writer, state.m_hits);
+        writer.Key("mcHits");
+        writeHitTable<MCHit>(writer, state.m_mcHits);
+        writer.Key("particles");
+        writeParticleTable(writer, state.m_particles);
+
+        writer.Key("markers");
+        writer.RawValue(markers.c_str(), markers.size(), rapidjson::kArrayType);
+        writer.Key("images");
+        writer.RawValue(images.c_str(), images.size(), rapidjson::kArrayType);
+
+        writer.EndObject();
+
+        return std::string(buffer.GetString(), buffer.GetSize());
     }
 
     httplib::Server m_server;
@@ -234,15 +255,15 @@ inline void HepEVDServer::registerRoutes() {
         return;
     this->m_routesRegistered = true;
 
-    // Every endpoint has two parts:
-    // 1. Get: Access the data.
-    // 2. Post: Update the data.
+    // The web UI reads the whole current state (hits, MC hits, particles,
+    // markers, images and MC truth) in one go, from /state. Each type of data
+    // can then be added with a POST to its own endpoint.
+    this->m_server.Get("/state", [this](const Request &, Response &res) {
+        ReadLock lock(this->m_mutex);
+        res.set_content(this->stateJson(this->currentState()), "application/json");
+    });
 
     // First, the actual event hits.
-    this->m_server.Get("/hits", [this](const Request &, Response &res) {
-        ReadLock lock(this->m_mutex);
-        res.set_content(parallel_to_json_array<Hits>(this->currentState().m_hits), "application/json");
-    });
     this->m_server.Post("/hits", [this](const Request &req, Response &res) {
         try {
             const Hits hits = json::parse(req.body);
@@ -256,10 +277,6 @@ inline void HepEVDServer::registerRoutes() {
     });
 
     // Next, the MC truth hits.
-    this->m_server.Get("/mcHits", [this](const Request &, Response &res) {
-        ReadLock lock(this->m_mutex);
-        res.set_content(parallel_to_json_array<MCHits>(this->currentState().m_mcHits), "application/json");
-    });
     this->m_server.Post("/mcHits", [this](const Request &req, Response &res) {
         try {
             const MCHits mcHits = json::parse(req.body);
@@ -279,10 +296,6 @@ inline void HepEVDServer::registerRoutes() {
     });
 
     // Then any actual particles.
-    this->m_server.Get("/particles", [this](const Request &, Response &res) {
-        ReadLock lock(this->m_mutex);
-        res.set_content(parallel_to_json_array<Particles>(this->currentState().m_particles), "application/json");
-    });
     this->m_server.Post("/particles", [this](const Request &req, Response &res) {
         try {
             const Particles particles = json::parse(req.body);
@@ -296,10 +309,6 @@ inline void HepEVDServer::registerRoutes() {
     });
 
     // Then, any markers (points, lines, rings, etc.)
-    this->m_server.Get("/markers", [this](const Request &, Response &res) {
-        ReadLock lock(this->m_mutex);
-        res.set_content(json(this->currentState().m_markers).dump(), "application/json");
-    });
     this->m_server.Post("/markers", [this](const Request &req, Response &res) {
         try {
             const Markers markers = json::parse(req.body);
@@ -313,10 +322,6 @@ inline void HepEVDServer::registerRoutes() {
     });
 
     // Any supplied raw images
-    this->m_server.Get("/images", [this](const Request &, Response &res) {
-        ReadLock lock(this->m_mutex);
-        res.set_content(json(this->currentState().m_images).dump(), "application/json");
-    });
     this->m_server.Post("/images", [this](const Request &req, Response &res) {
         try {
             const Images images = json::parse(req.body);
@@ -346,18 +351,6 @@ inline void HepEVDServer::registerRoutes() {
         }
     });
 
-    // Add a top level, dump everything endpoint.
-    this->m_server.Get("/stateToJson", [this](const Request &, Response &res) {
-        ReadLock lock(this->m_mutex);
-        const EventState &state = this->currentState();
-
-        json output;
-        output["detectorGeometry"] = this->m_geometry;
-        output["markers"] = state.m_markers;
-        output["stateInfo"] = state;
-        output["config"] = this->m_config;
-        res.set_content(withHitArrays(output, state), "application/json");
-    });
     this->m_server.Get("/writeOutAllStates", [this](const Request &, Response &res) {
         // This is very different to the rest of the endpoints, as it needs to
         // write out JSON files for each state, rather than just returning the
@@ -413,14 +406,8 @@ inline void HepEVDServer::registerRoutes() {
             const std::string fileName = getFileName(numberOfStates, state.m_name);
             infoFile["states"].push_back({{"name", state.m_name}, {"url", ""}, {"file_name", fileName}});
 
-            json stateFile;
-            stateFile["name"] = state.m_name;
-            stateFile["markers"] = state.m_markers;
-            stateFile["images"] = state.m_images;
-            stateFile["mcTruth"] = state.m_mcTruth;
-
             std::ofstream stateFileOut(fileName);
-            stateFileOut << withHitArrays(stateFile, state);
+            stateFileOut << this->stateJson(state);
 
             ++numberOfStates;
         }

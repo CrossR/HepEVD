@@ -40,6 +40,9 @@ function categoricalValue(column, i) {
  * @returns {Array} The hits.
  */
 export function decodeHitTable(table, idPrefix) {
+  // Older saved files (e.g. the hosted demo) have one object per hit already.
+  if (Array.isArray(table)) return table;
+
   const count = table.count;
   const hits = new Array(count);
   const { x, y, z, energy, width } = table;
@@ -92,6 +95,8 @@ export function decodeHitTable(table, idPrefix) {
  * @returns {Array} The particles.
  */
 export function decodeParticleTable(table) {
+  if (Array.isArray(table)) return table;
+
   const hits = decodeHitTable(table.hits, "p");
 
   return table.info.map((particle, i) => ({
@@ -114,7 +119,7 @@ export function decodeState(state) {
     hits: decodeHitTable(state.hits, "h"),
     mcHits: decodeHitTable(state.mcHits, "m"),
     particles: decodeParticleTable(state.particles),
-    markers: state.markers,
-    images: state.images,
+    markers: state.markers ?? [],
+    images: state.images ?? [],
   };
 }

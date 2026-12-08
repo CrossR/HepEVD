@@ -49,13 +49,14 @@ jobs:
             sleep 0.2
           done
           ./client
-          count() {
-            curl -sf "http://${HEP_EVD_HOST}:${HEP_EVD_PORT}/$1" | python3 -c "import json, sys; d = json.load(sys.stdin); print(len(d['volumes'] if isinstance(d, dict) else d))"
+          # Run a Python expression on the JSON from an endpoint.
+          check() {
+            curl -sf "http://${HEP_EVD_HOST}:${HEP_EVD_PORT}/$1" | python3 -c "import json, sys; d = json.load(sys.stdin); print($2)"
           }
-          test "$(count hits)" = "40000"
-          test "$(count mcHits)" = "40000"
-          test "$(count geometry)" = "2"
-          test "$(count markers)" = "2"
+          test "$(check state "d['hits']['count']")" = "40000"
+          test "$(check state "d['mcHits']['count']")" = "40000"
+          test "$(check state "len(d['markers'])")" = "2"
+          test "$(check geometry "len(d['volumes'])")" = "2"
           curl -s "http://${HEP_EVD_HOST}:${HEP_EVD_PORT}/quit" || true
           wait
         env:
