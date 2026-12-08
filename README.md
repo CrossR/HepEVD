@@ -101,19 +101,22 @@ version](https://crossr.github.io/HepEVD/), which loads them from a GitHub Gist.
 While the server is running, from the same machine, run:
 
 ```bash
-# Needs the GitHub CLI (https://cli.github.com), logged in with `gh auth login`.
-$ python tools/publish_gist.py --desc "My event"
+$ python tools/publish_gist.py
 ```
 
-This writes out every state, uploads them to a new Gist, and prints a link to
-view them. The state files are compressed first (a few times smaller), which
-`--no-compress` turns off. Pass `--port` if the server is not on
-`HEP_EVD_PORT`, or `--dry-run` to just see what would be uploaded.
+This writes out every state into a new folder, ready to upload. Drag every
+file in it onto a new Gist at [gist.github.com](https://gist.github.com), then
+paste the Gist's URL back in, and it prints a link to view them:
+`https://crossr.github.io/HepEVD/?gist=<user>/<id>`. The script never logs in
+to GitHub, or uploads anything itself.
 
-To do it by hand, visit `/writeOutAllStates` on the server, upload every file it
-writes (`eventDisplayInfo.json` and the state files) to one Gist, and open
-`https://crossr.github.io/HepEVD/?data=<raw URL of eventDisplayInfo.json>`. The
-state files are found next to the info file, so nothing needs editing.
+The state files are compressed first (a few times smaller), which
+`--no-compress` turns off. Pass `--port` if the server is not on
+`HEP_EVD_PORT`, or `--gist <Gist URL>` to just get the link for a Gist.
+
+The files can also be hosted anywhere else over HTTPS: upload them together,
+and open `https://crossr.github.io/HepEVD/?data=<URL of eventDisplayInfo.json>`.
+The state files are found next to the info file, so nothing needs editing.
 
 ## Motivation
 

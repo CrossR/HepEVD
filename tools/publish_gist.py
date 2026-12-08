@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
 """
-Publish the states of a running HepEVD server as a public event display.
+Get the states of a running HepEVD server ready to share as a GitHub Gist.
 
 This:
   1. Asks the server to write out every state (/writeOutAllStates).
-  2. Uploads the info file and every state file to one GitHub Gist (via `gh`).
-  3. Prints a link to view them on the hosted event display.
+  2. Puts the info file and every state file into one folder, ready to upload.
+  3. Once you have uploaded them to a new Gist (by hand, at
+     https://gist.github.com), turns the Gist's URL into a link to view them
+     on the hosted event display.
+
+It never logs in to GitHub, or uploads anything itself: you do the upload.
 
 The state files are found relative to the info file, so nothing needs editing
 after the upload. They are also compressed (gzip, then base64, as Gists only
 take text), which makes them several times smaller, and so faster to load.
 The event display decompresses them as it loads them.
 
-Requirements: the GitHub CLI (`gh`), logged in (`gh auth login`), and the
-server must be running on this machine, as it writes the files into its own
-working directory.
+The server must be running on this machine, as it writes the files into its
+own working directory.
 
 Usage:
   python tools/publish_gist.py                    # Server on HEP_EVD_HOST / HEP_EVD_PORT
   python tools/publish_gist.py --port 5556        # If the server picked another port
-  python tools/publish_gist.py --dir path/to/out  # Upload files written earlier
-  python tools/publish_gist.py --dry-run          # Show what would be uploaded
+  python tools/publish_gist.py --dir path/to/out  # Use files written earlier
+  python tools/publish_gist.py --gist <Gist URL>  # Just make the link for a Gist
 """
 
 import argparse
@@ -30,9 +33,8 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
-import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -117,51 +119,51 @@ def compress_files(files, out_dir):
     return [out_info_path] + compressed
 
 
-def create_gist(files, description, public):
-    """Upload the files to a new Gist, returning the raw URL of the info file."""
-    if shutil.which("gh") is None:
-        fail("The GitHub CLI (gh) is needed: https://cli.github.com, then run `gh auth login`.")
+def copy_files(files, out_dir):
+    """Copy the files to out_dir as they are, returning the new list of files."""
+    copied = []
+    for path in files:
+        out_path = os.path.join(out_dir, os.path.basename(path))
+        shutil.copyfile(path, out_path)
+        copied.append(out_path)
+    return copied
 
-    command = ["gh", "gist", "create", "--desc", description]
-    if public:
-        command.append("--public")
-    command += files
 
-    result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode != 0:
-        fail(f"Failed to create the Gist:\n{result.stderr}")
-
-    # gh prints the Gist URL last, i.e. https://gist.github.com/<user>/<id>.
-    gist_url = result.stdout.strip().splitlines()[-1]
-    gist_id = gist_url.rstrip("/").split("/")[-1]
-
-    # Use the raw URL for this exact revision, so the link always shows what was
-    # uploaded. The state files are found next to it, in the same revision.
-    result = subprocess.run(
-        ["gh", "api", f"gists/{gist_id}", "--jq", f'.files["{INFO_FILE}"].raw_url'],
-        capture_output=True,
-        text=True,
+def gist_id_from_url(url):
+    """
+    Get "<user>/<id>" from a Gist's URL, i.e. https://gist.github.com/<user>/<id>
+    (or a raw URL of one of its files, or just "<user>/<id>").
+    """
+    match = re.match(
+        r"^(?:https?://gist\.github(?:usercontent)?\.com/)?([\w-]+)/([0-9a-f]+)(?:[/#?].*)?$",
+        url.strip(),
+        re.IGNORECASE,
     )
-    raw_url = result.stdout.strip()
-    if result.returncode != 0 or not raw_url:
-        fail(f"Created {gist_url}, but could not get its raw URL:\n{result.stderr}")
+    if not match:
+        fail(f"That doesn't look like a Gist URL (https://gist.github.com/<user>/<id>): {url}")
+    return f"{match.group(1)}/{match.group(2)}"
 
-    return gist_url, raw_url
+
+def viewer_link(site, gist):
+    return f"{site}?gist={gist}"
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Publish HepEVD states to a GitHub Gist, for the hosted event display."
+        description="Get HepEVD states ready to share as a GitHub Gist, for the hosted event display."
     )
     parser.add_argument("--host", default=os.environ.get("HEP_EVD_HOST", "localhost"))
     parser.add_argument("--port", default=os.environ.get("HEP_EVD_PORT", "5555"))
-    parser.add_argument("--dir", help="Upload files already written to this folder, rather than asking the server.")
-    parser.add_argument("--desc", default="HepEVD event display", help="The Gist description.")
-    parser.add_argument("--public", action="store_true", help="Make the Gist public (default: secret, but viewable by link).")
+    parser.add_argument("--dir", help="Use files already written to this folder, rather than asking the server.")
+    parser.add_argument("--out", help="The folder to put the files to upload in (default: a new hepevd_gist_<time> folder).")
+    parser.add_argument("--gist", help="Just print the event display link for this Gist URL.")
     parser.add_argument("--site", default=DEFAULT_SITE, help=f"The hosted event display (default: {DEFAULT_SITE}).")
-    parser.add_argument("--no-compress", action="store_true", help="Upload the state files as plain JSON.")
-    parser.add_argument("--dry-run", action="store_true", help="List the files that would be uploaded, and stop.")
+    parser.add_argument("--no-compress", action="store_true", help="Keep the state files as plain JSON.")
     args = parser.parse_args()
+
+    if args.gist:
+        print(viewer_link(args.site, gist_id_from_url(args.gist)))
+        return
 
     directory = args.dir if args.dir else write_out_states(args.host, args.port)
     files = get_files(directory)
@@ -169,25 +171,43 @@ def main():
     num_states = len(files) - 1
     print(f"Found {num_states} state{'s' if num_states != 1 else ''} in {directory}.")
 
-    with tempfile.TemporaryDirectory() as temp_dir:
-        if not args.no_compress:
-            files = compress_files(files, temp_dir)
+    out_dir = os.path.abspath(args.out or time.strftime("hepevd_gist_%Y%m%d_%H%M%S"))
+    if os.path.exists(out_dir) and os.listdir(out_dir):
+        fail(f"{out_dir} already exists, and isn't empty. Pick another folder with --out.")
+    os.makedirs(out_dir, exist_ok=True)
 
-        total_size = 0
-        print("Files to upload:")
-        for path in files:
-            size = os.path.getsize(path)
-            total_size += size
-            print(f"  {os.path.basename(path)} ({size / 1e6:.1f} MB)")
-        print(f"Total: {total_size / 1e6:.1f} MB")
+    files = copy_files(files, out_dir) if args.no_compress else compress_files(files, out_dir)
 
-        if args.dry_run:
-            return
+    total_size = 0
+    print(f"\nFiles to upload, in {out_dir}:")
+    for path in files:
+        size = os.path.getsize(path)
+        total_size += size
+        print(f"  {os.path.basename(path)} ({size / 1e6:.1f} MB)")
+    print(f"Total: {total_size / 1e6:.1f} MB")
 
-        gist_url, raw_url = create_gist(files, args.desc, args.public)
+    print(
+        "\nTo share them:"
+        "\n  1. Open https://gist.github.com, and drag every file above onto the page."
+        "\n  2. Create the Gist (secret Gists can still be viewed by anyone with the link)."
+        "\n  3. Copy its URL (https://gist.github.com/<user>/<id>)."
+    )
 
-    print(f"\nGist: {gist_url}")
-    print(f"Event display: {args.site}?data={urllib.parse.quote(raw_url, safe=':/')}")
+    if not sys.stdin.isatty():
+        print(f"\nThen run: python {sys.argv[0]} --gist <Gist URL>")
+        return
+
+    try:
+        url = input("\nPaste the Gist URL here (or press Enter to stop): ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return
+
+    if not url:
+        print(f"Later, run: python {sys.argv[0]} --gist <Gist URL>")
+        return
+
+    print(f"\nEvent display: {viewer_link(args.site, gist_id_from_url(url))}")
 
 
 if __name__ == "__main__":
