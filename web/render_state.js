@@ -187,8 +187,11 @@ export class RenderState {
     if (nothingButMC) {
       // If there is zero "real" hits to render, but there are MC hits,
       // just add a single, fake, empty hit to the hitData.
-      const hit = mcHits[0];
-      hit.position.x += 1e6;
+      // Copy it, so the real MC hit isn't moved too.
+      const hit = {
+        ...mcHits[0],
+        position: { ...mcHits[0].position, x: mcHits[0].position.x + 1e6 },
+      };
 
       hits = [hit];
     }
