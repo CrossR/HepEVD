@@ -23,7 +23,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(ImageType, {{MONOCHROME, "Monochrome"}, {RGB, "RGB"
 class MonochromeImage {
   public:
     MonochromeImage() {}
-    MonochromeImage(const std::vector<std::vector<float>> &image, const std::string label = "") {
+    explicit MonochromeImage(const std::vector<std::vector<float>> &image, const std::string label = "") {
 
         if (image.size() == 0)
             throw std::invalid_argument("MonochromeImage must have at least one row!");
