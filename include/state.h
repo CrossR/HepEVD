@@ -33,7 +33,7 @@ class EventState {
         : m_name(name), m_particles(particles), m_hits(hits), m_mcHits(mcHits), m_markers(markers), m_images(images),
           m_mcTruth(mcTruth) {}
 
-    bool isEmpty() {
+    bool isEmpty() const {
         return m_name.size() == 0 && m_particles.empty() && m_hits.empty() && m_mcHits.empty() && m_markers.empty() &&
                m_images.empty();
     }
@@ -46,8 +46,7 @@ class EventState {
         m_markers.clear();
         m_images.clear();
 
-        m_hitIdCache.clear();
-        m_hitIdCacheSize = 0;
+        invalidateHitCache();
 
         if (resetMCTruth)
             m_mcTruth = "";
@@ -57,15 +56,16 @@ class EventState {
     // Particle), by its ID, so properties can be attached to it after the
     // fact. Returns nullptr if no such hit exists.
     //
-    // The lookup cache is rebuilt whenever the total number of hits changes,
-    // rather than on every mutation, since hits/particles are effectively
-    // append-only between calls to clear().
+    // The returned pointer is only valid until the hits or particles of this
+    // state are next modified.
+    //
+    // The lookup cache is rebuilt whenever the storage backing any of the hits
+    // changes (address or size of any of the underlying vectors), so cached
+    // pointers can never refer to memory that has since been reallocated.
     Hit *getHitById(const std::string &id) {
-        size_t currentSize = m_hits.size();
-        for (const auto &particle : m_particles)
-            currentSize += particle.getHits().size();
+        auto layout = currentHitLayout();
 
-        if (currentSize != m_hitIdCacheSize) {
+        if (layout != m_hitIdCacheLayout) {
             m_hitIdCache.clear();
 
             for (auto &hit : m_hits)
@@ -75,11 +75,18 @@ class EventState {
                 for (auto &hit : particle.getHits())
                     m_hitIdCache[hit.getId()] = &hit;
 
-            m_hitIdCacheSize = currentSize;
+            m_hitIdCacheLayout = std::move(layout);
         }
 
         const auto it = m_hitIdCache.find(id);
         return it == m_hitIdCache.end() ? nullptr : it->second;
+    }
+
+    // Drop the hit ID lookup cache. Should be called after any modification
+    // of the hits or particles.
+    void invalidateHitCache() {
+        m_hitIdCache.clear();
+        m_hitIdCacheLayout.clear();
     }
 
     // Only need a to JSON method, as we don't need to read in the state.
@@ -103,8 +110,20 @@ class EventState {
     std::string m_mcTruth;
 
   private:
+    using HitLayout = std::vector<std::pair<const void *, size_t>>;
+
+    HitLayout currentHitLayout() const {
+        HitLayout layout;
+        layout.reserve(m_particles.size() + 2);
+        layout.emplace_back(m_hits.data(), m_hits.size());
+        layout.emplace_back(m_particles.data(), m_particles.size());
+        for (const auto &particle : m_particles)
+            layout.emplace_back(particle.getHits().data(), particle.getHits().size());
+        return layout;
+    }
+
     std::unordered_map<std::string, Hit *> m_hitIdCache;
-    size_t m_hitIdCacheSize = 0;
+    HitLayout m_hitIdCacheLayout;
 };
 
 using EventStates = std::map<int, EventState>;
