@@ -137,7 +137,7 @@ export function setProjection(state, plane) {
   const projButton = document.getElementById("projection_dropdown_button");
   if (projButton) {
     projButton.innerText =
-      plane === "3D" ? "🧊 3D View" : `⬛ ${plane} Projection`;
+      plane === "3D" ? "⧉ 3D View" : `◫ ${plane} Projection`;
   }
 
   // If the user wants a 3D view, we can just restore the original
