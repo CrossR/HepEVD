@@ -181,33 +181,24 @@ class MCHit : public Hit {
     bool hasPDG() const { return this->m_properties.count(pdgKey()) > 0; }
     double getPDG() const { return this->hasPDG() ? this->m_properties.at(pdgKey()) : 0.0; }
 
+    // An MCHit can be constructed without a PDG code, but the web UI expects
+    // every MC hit to have one. Rather than dropping those hits, give them a
+    // PDG of 0, which is rendered as an unknown particle.
+    friend void to_json(json &j, const MCHit &hit) {
+        if (hit.hasPDG()) {
+            to_json(j, static_cast<const Hit &>(hit));
+            return;
+        }
+
+        MCHit hitWithPDG(hit);
+        hitWithPDG.setPDG(0.0);
+        to_json(j, static_cast<const Hit &>(hitWithPDG));
+    }
+
   private:
     static HitProperties::key_type pdgKey() { return {"PDG", PropertyType::NUMERIC}; }
 };
 using MCHits = std::vector<MCHit>;
-
-inline static void to_json(json &j, const MCHits &hits) {
-
-    if (hits.size() == 0) {
-        j = json::array();
-        return;
-    }
-
-    for (const auto &hit : hits) {
-
-        // An MCHit can be constructed without a PDG code, but the web UI
-        // expects every MC hit to have one. Rather than dropping those hits,
-        // give them a PDG of 0, which is rendered as an unknown particle.
-        if (!hit.hasPDG()) {
-            MCHit hitWithPDG(hit);
-            hitWithPDG.setPDG(0.0);
-            j.push_back(hitWithPDG);
-            continue;
-        }
-
-        j.push_back(hit);
-    }
-}
 
 inline void from_json(const json &j, MCHits &hits) {
     for (const auto &hit : j) {
