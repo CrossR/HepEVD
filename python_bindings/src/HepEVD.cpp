@@ -83,10 +83,11 @@ NB_MODULE(_hepevd_impl, m) {
           "This can include the following:\n"
           "  - show2D (default: 1)\n"
           "  - show3D (default: 1)\n"
+          "  - showParticleMenu (default: 1)\n"
           "  - disableMouseOver (default: 0)\n"
           "  - hitColour (default: 'grey')\n"
           "  - hitSize (default: Varies for 2D vs 3D)\n"
-          "  - hitTransparency (default: 1.0)\n",
+          "  - hitOpacity (default: 1.0)\n",
           nb::arg("config"), nb::sig("def set_config(config: dict[str, str]) -> None"));
 
     // Set the current HepEVD geometry.
@@ -98,8 +99,9 @@ NB_MODULE(_hepevd_impl, m) {
     m.def("add_hits", &HepEVD_py::add_hits<HepEVD::Hit>,
           "Adds hits to the current event state.\n"
           "Hits must be passed as an (NHits, Y) list or array, with the columns being "
-          "(x, y, z, energy) and two optional columns (view, dimension) for the hit type and dimension.\n"
-          "The view and dimension values must be from the HepEVD.HitType and HepEVD.HitDimension enums respectively.",
+          "(x, y, z, energy) and two optional columns (dimension, view) for the hit dimension and type.\n"
+          "The dimension and view values must be from the HepEVD.HitDimension and HepEVD.HitType enums "
+          "respectively.",
           nb::arg("hits"), nb::arg("label") = "",
           nb::sig("def add_hits(hits: collections.abc.Collection[collections.abc.Collection[float | int | HitType | "
                   "HitDimension]], "
@@ -107,8 +109,9 @@ NB_MODULE(_hepevd_impl, m) {
     m.def("add_mc", &HepEVD_py::add_hits<HepEVD::MCHit>,
           "Adds MC hits to the current event state.\n"
           "Hits must be passed as an (NHits, Y) list or array, with the columns being "
-          "(x, y, z, energy, PDG) and two optional columns (view, dimension) for the hit type and dimension.\n"
-          "The view and dimension values must be from the HepEVD.HitType and HepEVD.HitDimension enums respectively.",
+          "(x, y, z, energy, PDG) and two optional columns (dimension, view) for the hit dimension and type.\n"
+          "The dimension and view values must be from the HepEVD.HitDimension and HepEVD.HitType enums "
+          "respectively.",
           nb::arg("mcHits"), nb::arg("label") = "",
           nb::sig("def add_mc(hits: collections.abc.Collection[collections.abc.Collection[float | int | HitType | "
                   "HitDimension]], "
@@ -116,18 +119,20 @@ NB_MODULE(_hepevd_impl, m) {
     m.def("add_particles", &HepEVD_py::add_particles,
           "Adds particles to the current event state.\n"
           "Particles must be passed as an (NParticles, NHits, Y) list or array, with the columns being "
-          "(x, y, z, energy) and two optional columns (view, dimension) for the hit type and dimension.\n"
-          "The view and dimension values must be from the HepEVD.HitType and HepEVD.HitDimension enums respectively.",
+          "(x, y, z, energy) and two optional columns (dimension, view) for the hit dimension and type.\n"
+          "The dimension and view values must be from the HepEVD.HitDimension and HepEVD.HitType enums "
+          "respectively.",
           nb::arg("particles"), nb::arg("label") = "",
           nb::sig("def add_particles(particles: "
                   "collections.abc.Collection[collections.abc.Collection[collections.abc.Collection[float | int | "
                   "HitType | HitDimension]]], label: str = '') -> None"));
     m.def("add_hit_properties", &HepEVD_py::set_hit_properties,
           "Add custom properties to a hit, via a string / double dictionary.\n"
-          "The hit must be passed as a (x, y, z, energy) list or array.",
+          "The hit must be passed as a (x, y, z, energy) list or array, matching a hit that was added via "
+          "add_hits or add_particles. Any extra columns (dimension, view) are ignored.",
           nb::arg("hit"), nb::arg("properties"),
           nb::sig("def add_hit_properties(hit: collections.abc.Collection[float | int], properties: "
-                  "typing.Dict[float | int]) "
+                  "dict[str, float | int]) "
                   "-> None"));
     m.def("add_markers", &HepEVD_py::add_markers,
           "Adds markers to the current event state.\n"
