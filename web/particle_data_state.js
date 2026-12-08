@@ -241,6 +241,9 @@ export class ParticleDataState {
       return;
     }
 
+    // Built once, not once per hit.
+    const activeProps = Array.from(hitData.activeProps);
+
     const newParticles = this.allParticles.flatMap((particle) => {
       if (!this.checkParticleIsValid(particle)) return [];
 
@@ -249,9 +252,8 @@ export class ParticleDataState {
       newParticle.hits = particle.hits.filter((hit) => {
         if (!hitTypeState.checkHitType(hit)) return false;
 
-        return Array.from(hitData.activeProps).some((prop) => {
-          return hitData.props.get(hit.id).has(prop);
-        });
+        const hitProps = hitData.props.get(hit.id);
+        return activeProps.some((prop) => hitProps.has(prop));
       });
 
       if (newParticle.hits.length === 0) return [];
