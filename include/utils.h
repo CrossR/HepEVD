@@ -203,7 +203,11 @@ bool postData(const std::string &endPoint, const T &data, const std::string &hos
     return res && res->status >= 200 && res->status < 300;
 }
 
-// Very basic (random, v4-style) UUID generator.
+// Generate a random, unique ID, for hits, particles etc.
+//
+// This is 11 base 62 characters (64 random bits), rather than a full 36
+// character UUID: IDs are sent for every hit, so this keeps the data a lot
+// smaller. Even with a million IDs, the chance of any two matching is ~1e-8.
 //
 // This is called for every hit, so the generator is created and seeded once
 // per thread, rather than constructing a std::random_device on every call.
@@ -214,19 +218,16 @@ inline std::string getUUID() {
         return std::mt19937_64(seq);
     }();
 
-    const char *hex = "0123456789abcdef";
-    const uint64_t bits[2] = {gen(), gen()};
+    static constexpr char chars[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    static constexpr int numChars = sizeof(chars) - 1;
+    static constexpr int idLength = 11; // 62^11 > 2^64, so every bit is used.
 
-    std::string res;
-    res.reserve(36);
+    uint64_t bits = gen();
+    std::string res(idLength, '0');
 
-    for (int i = 0; i < 16; i++) {
-        if (i == 4 || i == 6 || i == 8 || i == 10)
-            res += '-';
-
-        const uint8_t byte = static_cast<uint8_t>(bits[i / 8] >> ((i % 8) * 8));
-        res += hex[byte >> 4];
-        res += hex[byte & 0xF];
+    for (int i = 0; i < idLength; i++) {
+        res[i] = chars[bits % numChars];
+        bits /= numChars;
     }
 
     return res;
