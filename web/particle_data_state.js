@@ -166,9 +166,9 @@ export class ParticleDataState {
     this.ignoredParticles.add(particle.id);
 
     if (withChildren) {
-      particle.childIDs.map((childId) => {
-        this.ignoredParticles.add(childId);
-      });
+      this.#getDescendants(particle).forEach((id) =>
+        this.ignoredParticles.add(id),
+      );
     }
   }
 
@@ -182,10 +182,33 @@ export class ParticleDataState {
     this.ignoredParticles.delete(particle.id);
 
     if (withChildren) {
-      particle.childIDs.map((childId) => {
-        this.ignoredParticles.delete(childId);
-      });
+      this.#getDescendants(particle).forEach((id) =>
+        this.ignoredParticles.delete(id),
+      );
     }
+  }
+
+  /**
+   * Get the IDs of every descendant of a particle: children, grandchildren
+   * and so on.
+   *
+   * @param {Object} particle - The particle to start from.
+   * @returns {Set} - The descendant particle IDs.
+   */
+  #getDescendants(particle) {
+    const descendants = new Set();
+    const toVisit = [...particle.childIDs];
+
+    while (toVisit.length > 0) {
+      const id = toVisit.pop();
+      if (descendants.has(id) || id === particle.id) continue;
+
+      descendants.add(id);
+      const child = this.particleMap.get(id);
+      if (child) toVisit.push(...child.childIDs);
+    }
+
+    return descendants;
   }
 
   /**
