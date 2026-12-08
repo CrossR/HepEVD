@@ -448,7 +448,7 @@ export class RenderState {
     }
 
     // Now that the internal state is correct, correct the UI.
-    toggleButton("types", hitType, false);
+    toggleButton(`types_${this.hitDim}`, hitType, false);
     this.toggleScene(this.hitDim);
 
     // Finally, render the event hits!

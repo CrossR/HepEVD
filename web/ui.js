@@ -99,7 +99,7 @@ export function populateTypeToggle(hitDim, hitTypesMap, onClick = (_) => {}) {
     );
     newButton.style.textTransform = "capitalize";
     newButton.innerText = entry;
-    newButton.id = `types_${entry}`;
+    newButton.id = `types_${hitDim}_${entry}`;
     newButton.addEventListener("click", () => onClick(entry));
     classDiv.appendChild(newButton);
   });
