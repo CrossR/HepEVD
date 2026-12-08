@@ -158,8 +158,8 @@ class Particle {
     std::string m_label;
     std::string m_id;
 
-    bool m_primary;
-    InteractionType m_interactionType;
+    bool m_primary = false;
+    InteractionType m_interactionType = InteractionType::OTHER;
 
     // How to render the particle.
     // Default is PARTICLE, but can also be TRACK, SHOWER.
