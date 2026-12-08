@@ -26,10 +26,16 @@ export class ParticleDataState {
 
     // Map from child particles, to top level parent particle.
     this.childToParentMap = new Map();
+    // Stop at a missing parent (e.g. one not sent), or a loop.
     particles.forEach((particle) => {
       let currentParticle = particle;
+      const seen = new Set([particle.id]);
+
       while (currentParticle.parentID !== "") {
         const parentParticle = this.particleMap.get(currentParticle.parentID);
+        if (!parentParticle || seen.has(parentParticle.id)) break;
+
+        seen.add(parentParticle.id);
         currentParticle = parentParticle;
       }
 

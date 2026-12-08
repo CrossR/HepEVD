@@ -133,7 +133,10 @@ export function createParticleMenu(hitDim, particlesMap, onClick) {
   // 1. The interaction type, based on the INTERACTION_TYPE_SCORE.
   // 2. The number of hits (including child particles)
   let particles = Array.from(particlesMap.values())
-    .filter((particle) => particle.parentID === "")
+    .filter(
+      (particle) =>
+        particle.parentID === "" || !particlesMap.has(particle.parentID),
+    )
     .sort((a, b) => {
       if (a.interactionType !== b.interactionType) {
         return (
