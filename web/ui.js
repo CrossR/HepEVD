@@ -52,10 +52,11 @@ export function populateDropdown(hitDim, hitPropMap, onClick = (_) => {}) {
   });
 
   // Add dropdown on click to send empty string.
-  // Clone the button to remove any other event listeners.
+  // Use onclick, so this replaces the handler from any previous state, rather
+  // than adding another one each time.
   if (!isTouchDevice()) {
     const dropDownButton = document.getElementById(`${hitDim}_dropdown_button`);
-    dropDownButton.addEventListener("click", () => onClick(""));
+    dropDownButton.onclick = () => onClick("");
   }
 
   return;
