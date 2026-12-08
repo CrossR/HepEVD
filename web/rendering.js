@@ -239,7 +239,7 @@ export function renderImage(image) {
   };
 
   for (let i = 0; i < imageData.data.length; i += 4) {
-    const row = Math.floor(i / (image.height * 4));
+    const row = Math.floor(i / (image.width * 4));
     const col = Math.floor(i / 4) % image.width;
     const colour = getColour(hitColours[row][col]);
 
