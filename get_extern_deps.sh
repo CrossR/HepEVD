@@ -22,14 +22,12 @@ JS_LIBS=(
     "https://cdn.tailwindcss.com/3.4.17"
     "https://cdn.jsdelivr.net/npm/daisyui@4.12.23/dist/full.min.css"
     "https://cdn.jsdelivr.net/npm/theme-change@3.0.4/index.js"
-    "https://ga.jspm.io/npm:es-module-shims@2.8.4/dist/es-module-shims.js"
     "https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.js"
 )
 JS_LIB_NAMES=(
     "tailwindcss.js"
     "daisyui.css"
     "theme-change.js"
-    "es-module-shims.js"
     "katex.js"
 )
 JS_PATH="web/vendor"
