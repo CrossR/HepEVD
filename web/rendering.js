@@ -94,54 +94,30 @@ export function drawTrapezoids(group, trapezoids) {
   const geometries = [];
 
   // Now, draw out all the trapezoids.
-  // Make a geometry based on the first object, then instanced mesh the rest.
+  // Make a geometry based on the first object, then copy it to the rest.
   meshes.forEach((traps) => {
     const base = traps[0];
     const basePos = base.position;
-    const topLeft = base.topLeft;
-    const topRight = base.topRight;
-    const bottomLeft = base.bottomLeft;
-    const bottomRight = base.bottomRight;
 
     const geometry = new ConvexGeometry([
-      getVector(topLeft),
-      getVector(topRight),
-      getVector(bottomRight),
-      getVector(bottomLeft),
+      getVector(base.topLeft),
+      getVector(base.topRight),
+      getVector(base.bottomRight),
+      getVector(base.bottomLeft),
     ]);
 
-    const mesh = new THREE.InstancedMesh(
-      geometry,
-      threeDTrapezoidMat,
-      traps.length,
-    );
-
-    traps.forEach((trapezoid, index) => {
-      // The trapezoids may all have the same geometry, but they are not
-      // in the same position. We need to update the matrix for each one...
-      // We can do this by setting the position of the trapezoid to the
-      // position of the base trapezoid, then adding the offset.
+    // The trapezoids may all have the same geometry, but they are not in the
+    // same position, so move each copy by its offset from the base one.
+    traps.forEach((trapezoid) => {
       const pos = trapezoid.position;
-      const xOffset = pos.x - basePos.x;
-      const yOffset = pos.y - basePos.y;
-      const zOffset = pos.z - basePos.z;
-      const offset = new THREE.Matrix4().makeTranslation(
-        xOffset,
-        yOffset,
-        zOffset,
+      geometries.push(
+        geometry
+          .clone()
+          .translate(pos.x - basePos.x, pos.y - basePos.y, pos.z - basePos.z),
       );
-
-      mesh.setMatrixAt(index, offset);
-
-      const currentMatrix = new THREE.Matrix4();
-      mesh.getMatrixAt(index, currentMatrix);
-
-      const geoClone = geometry.clone();
-      geoClone.applyMatrix4(currentMatrix);
-      geometries.push(geoClone);
     });
 
-    mesh.instanceMatrix.needsUpdate = true;
+    geometry.dispose();
   });
 
   // Finally, merge and add to group.
