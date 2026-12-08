@@ -86,7 +86,7 @@ class Hit {
         }
 
         writer.Key("energy");
-        writer.Double(m_energy);
+        writeNumber(writer, m_energy);
 
         if (!m_label.empty()) {
             writer.Key("label");
@@ -236,7 +236,7 @@ inline void writePropertiesJson(WriterType &writer, const HepEVD::HitProperties 
         writer.String(type_str.data(), static_cast<rapidjson::SizeType>(type_str.length()));
 
         writer.EndArray();
-        writer.Double(value);
+        writeNumber(writer, value);
         writer.EndArray();
     }
 

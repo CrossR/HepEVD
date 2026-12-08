@@ -18,6 +18,7 @@ using json = nlohmann::json;
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -48,6 +49,30 @@ NLOHMANN_JSON_SERIALIZE_ENUM(HitType,
 enum class PropertyType { CATEGORIC, NUMERIC };
 NLOHMANN_JSON_SERIALIZE_ENUM(PropertyType,
                              {{PropertyType::CATEGORIC, "CATEGORIC"}, {PropertyType::NUMERIC, "NUMERIC"}});
+
+// Write a number for the compact RapidJSON output.
+//
+// Most values (positions, energies) start out as floats, but are stored as
+// doubles, so printing them in full takes ~17 digits (e.g.
+// 196.85772705078125), where 9 significant digits give back exactly the same
+// float. That is a big part of the output size, so use the shorter form when
+// it loses nothing. Anything else is written in full.
+template <typename WriterType> inline void writeNumber(WriterType &writer, const double value) {
+    const float asFloat = static_cast<float>(value);
+
+    if (!std::isfinite(value) || static_cast<double>(asFloat) != value) {
+        writer.Double(value);
+        return;
+    }
+
+    char buffer[32];
+    const int length = std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(asFloat));
+
+    // snprintf follows the locale, which may use a comma for the decimal point.
+    std::replace(buffer, buffer + length, ',', '.');
+
+    writer.RawValue(buffer, static_cast<size_t>(length), rapidjson::kNumberType);
+}
 
 // Forward declare enumToString, so we can use it in Position.
 template <typename EnumType> inline const std::string &enumToString(const EnumType &enumValue);
@@ -96,11 +121,11 @@ class Position {
 
         const bool is2D = this->dim == TWO_D;
         writer.Key("x");
-        writer.Double(this->x);
+        writeNumber(writer, this->x);
         writer.Key("y");
-        writer.Double(is2D ? this->z : this->y);
+        writeNumber(writer, is2D ? this->z : this->y);
         writer.Key("z");
-        writer.Double(is2D ? 0.0 : this->z);
+        writeNumber(writer, is2D ? 0.0 : this->z);
 
         writer.Key("dim");
         writer.String(is2D ? "2D" : "3D");
