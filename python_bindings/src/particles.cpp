@@ -3,8 +3,8 @@
 //
 
 // Standard includes
-#include <iostream>
-#include <map>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 // Include the HepEVD header files.
@@ -15,6 +15,7 @@
 #include "include/array_list_utils.hpp"
 #include "include/global.hpp"
 #include "include/hits.hpp"
+#include "include/particles.hpp"
 
 // Include nanobind
 #include <nanobind/nanobind.h>
@@ -35,72 +36,31 @@ void add_particles(nb::handle particles, std::string label) {
 
     BasicSizeInfo arraySize = getBasicSizeInfo(particles);
 
+    // An empty list of particles is fine, there is just nothing to add.
+    if (arraySize.size() == 1 && arraySize[0] == 0)
+        return;
+
     // For now, we only a flat list of particles.
     // That is:
-    // - A 3D array: (P, H, 4) where P is the number of particles and H is the number of hits per particle.
+    // - A 3D array: (P, H, Y) where P is the number of particles and H is the number of hits per particle.
+    //   Y is the same as for hits: (x, y, z, energy), optionally followed by (dimension, view).
     // TODO: Ideally, we want to support any number of levels of nesting, such
     // that we can have complex parent-child relationships.
     // For now, we will just assume a flat list of particles.
     if (arraySize.size() != 3)
         throw std::runtime_error(
             "HepEVD: Particles array must be 3D!\n "
-            "Expected shape (P, H, 4) where P is the number of particles and H is the number of hits per particle.\n");
+            "Expected shape (P, H, Y) where P is the number of particles and H is the number of hits per particle.\n");
 
     HepEVD::Particles hepEVDParticles;
-
-    int numParticles = arraySize[0];
+    const int numParticles = arraySize[0];
 
     for (int particleIdx = 0; particleIdx < numParticles; particleIdx++) {
 
-        // Get the hits for this particle.
-        nb::object particleObj = nb::cast<nb::object>(particles[particleIdx]);
-        BasicSizeInfo particleSize = getBasicSizeInfo(particleObj);
-        int numHits = particleSize[0];
-
-        HepEVD::Hits particleHits;
-
-        for (int hitIdx = 0; hitIdx < numHits; hitIdx++) {
-
-            // Get the hit for this particle.
-            nb::object hitObj = nb::cast<nb::object>(particleObj[hitIdx]);
-
-            // Check that the hit is a list or array.
-            if (!isArrayOrList(hitObj))
-                throw std::runtime_error("HepEVD: Hit must be an array or list");
-
-            BasicSizeInfo hitSize = getBasicSizeInfo(hitObj);
-
-            // Each hit should be a 1D array with 4+ elements...
-            if (hitSize.size() != 1 || hitSize[0] < 4)
-                throw std::runtime_error("HepEVD: Hit must be a 1D array, with at least 4 elements (x, y, z, energy)");
-
-            // Get hit data
-            auto hitData = getItems(hitObj, 0, hitSize[0]);
-            int dataSize = hitSize[0];
-
-            auto idx(0);
-            double x = hitData[idx++];
-            double y = hitData[idx++];
-            double z = hitData[idx++];
-            double energy = hitData[idx++];
-
-            // Optional view and dimension.
-            bool includesView = dataSize >= 6;
-            double dimension = includesView ? hitData[idx++] : -1.0;
-            double view = includesView ? hitData[idx++] : -1.0;
-
-            HepEVD::Hit hepHit(HepEVD::Position({x, y, z}), energy);
-
-            if (includesView) {
-                hepHit.setHitType(static_cast<HepEVD::HitType>(view));
-                hepHit.setDim(static_cast<HepEVD::HitDimension>(dimension));
-            }
-
-            if (!label.empty())
-                hepHit.setLabel(label);
-
-            particleHits.push_back(hepHit);
-        }
+        // Each particle is a 2D list/array of hits, in the same format as add_hits.
+        // That also registers the hits, so properties can be added to them later.
+        nb::object particleObj = particles[particleIdx];
+        HepEVD::Hits particleHits = parse_hits<HepEVD::Hit>(particleObj, label);
 
         // Now, we can create a HepEVD particle object.
         std::string id(HepEVD::getUUID());
