@@ -85,6 +85,10 @@ nanobind_add_module(
     src/include/markers.hpp
     src/markers.cpp
 
+    # ... Image related code
+    src/include/images.hpp
+    src/images.cpp
+
     # Finally, the actual HepEVD Python Bindings
     src/HepEVD.cpp
 )
