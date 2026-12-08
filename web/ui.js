@@ -810,8 +810,19 @@ export function addCitation(citationStr, citationURL) {
   const citationDiv = document.getElementById("citations");
 
   // First, add the citation text, with a link to the URL.
+  // These come from the loaded data, so build the link rather than using
+  // innerHTML, and only allow http(s) links.
   const citation = document.createElement("p");
-  citation.innerHTML = `<a href="${citationURL}">${citationStr}</a>`;
+  const citationLink = document.createElement("a");
+  citationLink.textContent = citationStr;
+
+  try {
+    const url = new URL(citationURL, window.location.href);
+    if (url.protocol === "http:" || url.protocol === "https:")
+      citationLink.href = url.href;
+  } catch (_) {}
+
+  citation.appendChild(citationLink);
   citationDiv.appendChild(citation);
 
   // Plus a personal citation, linking back to the GitHub.
@@ -951,7 +962,7 @@ export function populateImages(images) {
     label.style.position = "fixed";
     label.style.left = "-10px";
     label.style.top = "98%";
-    label.innerHTML = rawImage.label;
+    label.textContent = rawImage.label;
     label.style.margin = "0.5em";
 
     // Add the div to the page.

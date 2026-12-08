@@ -88,7 +88,7 @@ function createMenuItem(
     ? particle.interactionType
     : particle.label;
 
-  label.innerHTML = `${particleType} (${totalNumHits})`;
+  label.textContent = `${particleType} (${totalNumHits})`;
   summary.appendChild(label);
 
   // If there are any child particles, we should include the details element in
