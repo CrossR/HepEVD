@@ -146,7 +146,7 @@ class Hit {
 };
 using Hits = std::vector<Hit>;
 
-inline static void to_json(json &j, const Hits &hits) {
+inline void to_json(json &j, const Hits &hits) {
 
     if (hits.size() == 0) {
         j = json::array();
@@ -158,7 +158,7 @@ inline static void to_json(json &j, const Hits &hits) {
     }
 }
 
-inline static void from_json(const json &j, Hits &hits) {
+inline void from_json(const json &j, Hits &hits) {
     for (const auto &hit : j) {
         hits.push_back(Hit(hit));
     }
@@ -209,7 +209,7 @@ inline static void to_json(json &j, const MCHits &hits) {
     }
 }
 
-inline static void from_json(const json &j, MCHits &hits) {
+inline void from_json(const json &j, MCHits &hits) {
     for (const auto &hit : j) {
         hits.push_back(MCHit(hit));
     }

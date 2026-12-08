@@ -16,6 +16,9 @@ using json = nlohmann::json;
 #include "extern/rapidjson/writer.h"
 
 #include <map>
+#include <stdexcept>
+#include <string>
+#include <variant>
 #include <vector>
 
 namespace HepEVD {
@@ -175,7 +178,7 @@ class Particle {
 };
 using Particles = std::vector<Particle>;
 
-inline static void to_json(json &j, const Particles &particles) {
+inline void to_json(json &j, const Particles &particles) {
 
     if (particles.size() == 0) {
         j = json::array();
@@ -187,7 +190,7 @@ inline static void to_json(json &j, const Particles &particles) {
     }
 }
 
-inline static void from_json(const json &j, Particles &particles) {
+inline void from_json(const json &j, Particles &particles) {
     for (const auto &particle : j) {
         particles.push_back(Particle(particle));
     }

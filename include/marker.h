@@ -20,7 +20,9 @@ using json = nlohmann::json;
 #include <array>
 #include <sstream>
 #include <string>
+#include <stdexcept>
 #include <variant>
+#include <vector>
 
 namespace HepEVD {
 
@@ -168,18 +170,18 @@ class Ring : public Marker {
   private:
     MarkerType m_markerType = RING;
 
-    double m_inner;
-    double m_outer;
+    double m_inner = 0.0;
+    double m_outer = 0.0;
 };
 
 using AllMarkers = std::variant<Point, Line, Ring>;
 using Markers = std::vector<AllMarkers>;
 
 // Define the required JSON formatters for the markers variant.
-inline static void to_json(json &j, const AllMarkers &marker) {
+inline void to_json(json &j, const AllMarkers &marker) {
     std::visit([&j](const auto &m) { j = m; }, marker);
 }
-inline static void to_json(json &j, const Markers &markers) {
+inline void to_json(json &j, const Markers &markers) {
 
     if (markers.size() == 0) {
         j = json::array();
@@ -191,7 +193,7 @@ inline static void to_json(json &j, const Markers &markers) {
     }
 }
 
-inline static void from_json(const json &j, Markers &markers) {
+inline void from_json(const json &j, Markers &markers) {
     if (!j.is_array())
         throw std::invalid_argument("Markers must be an array!");
 

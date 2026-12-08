@@ -37,7 +37,7 @@ namespace HepEVD {
 
 class HepEVDServer {
   public:
-    HepEVDServer() : m_geometry({}), m_eventStates() {
+    HepEVDServer() : m_geometry(), m_eventStates() {
         m_eventStates[m_currentState] = EventState("Initial", {}, {}, {}, {}, {}, "");
     }
     HepEVDServer(const DetectorGeometry &geo, const Hits &hits = {}, const MCHits &mc = {})
@@ -99,7 +99,7 @@ class HepEVDServer {
         }
     }
     void nextEventState() {
-        if (this->m_currentState < this->m_eventStates.size() - 1)
+        if (this->m_currentState + 1 < this->m_eventStates.size())
             this->m_currentState++;
     }
     void previousEventState() {

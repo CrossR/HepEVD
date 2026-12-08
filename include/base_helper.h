@@ -10,6 +10,8 @@
 #define HEP_EVD_BASE_HELPER_H
 
 #include <functional>
+#include <iostream>
+#include <list>
 #include <map>
 #include <string>
 
@@ -29,11 +31,11 @@ inline HepEVDServer *hepEVDServer;
 inline bool hepEVDVerboseLogging = false;
 
 // Helper functions to get the server or update the logging level.
-static HepEVDServer *getServer() { return hepEVDServer; }
-static void setVerboseLogging(const bool logging) { hepEVDVerboseLogging = logging; }
+inline HepEVDServer *getServer() { return hepEVDServer; }
+inline void setVerboseLogging(const bool logging) { hepEVDVerboseLogging = logging; }
 
 // Helper function to perform logging.
-static void hepEVDLog(const std::string message) {
+inline void hepEVDLog(const std::string message) {
     if (hepEVDVerboseLogging)
         std::cout << "HepEVD INFO: " << message << std::endl;
 }
@@ -58,18 +60,17 @@ inline HitMapManager hepEvdHitMapManager;
 
 // This should be called very early on, to ensure the maps are correctly
 // cleared. This is important to avoid memory leaks.
-static void registerClearFunction(std::function<void()> clearFunction) {
+inline void registerClearFunction(std::function<void()> clearFunction) {
     hepEvdHitMapManager.registerClearFunction(clearFunction);
 }
 
 // Check if the server is initialised, and if not, print a message.
 // This means we can be certain that the server is set up before we
 // try to use it.
-static bool isServerInitialised(const bool quiet = false) {
+inline bool isServerInitialised(const bool quiet = false) {
     const bool isInit(hepEVDServer != nullptr && hepEVDServer->isInitialised());
 
     if (!isInit && !quiet) {
-        hepEVDLog("Quiet: " + std::to_string(quiet));
         hepEVDLog("HepEVD Server is not initialised!");
         hepEVDLog("Please set the HepEVD geometry first!");
         hepEVDLog("This should be done before any other calls to the event display.");
@@ -78,7 +79,7 @@ static bool isServerInitialised(const bool quiet = false) {
     return isInit;
 }
 
-static void startServer(const int startState = -1, const bool clearOnShow = true) {
+inline void startServer(const int startState = -1, const bool clearOnShow = true) {
     if (!isServerInitialised())
         return;
 
@@ -100,7 +101,7 @@ static void startServer(const int startState = -1, const bool clearOnShow = true
     }
 }
 
-static void saveState(const std::string stateName, const int minSize = -1, const bool clearOnShow = true) {
+inline void saveState(const std::string stateName, const int minSize = -1, const bool clearOnShow = true) {
 
     if (!isServerInitialised())
         return;
@@ -134,7 +135,7 @@ static void saveState(const std::string stateName, const int minSize = -1, const
     hepEvdHitMapManager.clear();
 }
 
-static void resetServer(const bool resetGeo = false) {
+inline void resetServer(const bool resetGeo = false) {
     if (!isServerInitialised())
         return;
 
@@ -144,7 +145,7 @@ static void resetServer(const bool resetGeo = false) {
     hepEvdHitMapManager.clear();
 }
 
-static void clearState(const bool fullReset = false) {
+inline void clearState(const bool fullReset = false) {
     if (!isServerInitialised())
         return;
 
@@ -157,7 +158,7 @@ static void clearState(const bool fullReset = false) {
     hepEvdHitMapManager.clear();
 }
 
-static void addMarkers(const Markers &markers) {
+inline void addMarkers(const Markers &markers) {
     if (!isServerInitialised())
         return;
 

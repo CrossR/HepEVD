@@ -18,7 +18,14 @@
 #include "extern/json.hpp"
 using json = nlohmann::json;
 
+#include <algorithm>
+#include <cctype>
+#include <map>
+#include <stdexcept>
+#include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace HepEVD {
 

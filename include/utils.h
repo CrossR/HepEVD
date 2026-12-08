@@ -3,8 +3,8 @@
 //
 // General utils, used throughout the event display.
 
-#ifndef HEP_EVD_POSITION_H
-#define HEP_EVD_POSITION_H
+#ifndef HEP_EVD_UTILS_H
+#define HEP_EVD_UTILS_H
 
 #include "config.h"
 
@@ -16,7 +16,9 @@ using json = nlohmann::json;
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <iostream>
@@ -25,7 +27,12 @@ using json = nlohmann::json;
 #include <ostream>
 #include <random>
 #include <sstream>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <tuple>
 #include <unordered_map>
+#include <vector>
 
 namespace HepEVD {
 
@@ -163,7 +170,7 @@ bool postData(const std::string &endPoint, const T &data, const std::string &hos
 //
 // This is called for every hit, so the generator is created and seeded once
 // per thread, rather than constructing a std::random_device on every call.
-static std::string getUUID() {
+inline std::string getUUID() {
     thread_local std::mt19937_64 gen = [] {
         std::random_device rd;
         std::seed_seq seq{rd(), rd(), rd(), rd()};
@@ -188,20 +195,16 @@ static std::string getUUID() {
     return res;
 }
 
-static std::string getCWD() {
-    char buff[FILENAME_MAX];
-
-    if (getcwd(buff, FILENAME_MAX) != 0) {
-        return std::string(buff);
-    }
-
-    return "";
+inline std::string getCWD() {
+    std::error_code ec;
+    const auto cwd = std::filesystem::current_path(ec);
+    return ec ? "" : cwd.string();
 }
 
 // A basic map of PDG codes to particle names in LaTeX, and if they are visible
 // in the detector.  This is used to provide a human-readable name for
 // particles.
-static const std::unordered_map<int, std::tuple<bool, std::string>> hepEVD_pdgMap = {
+inline const std::unordered_map<int, std::tuple<bool, std::string>> hepEVD_pdgMap = {
     {11, {true, "e^-"}},
     {12, {false, "\\nu_e"}},
     {-11, {true, "e^+"}},
@@ -227,7 +230,7 @@ static const std::unordered_map<int, std::tuple<bool, std::string>> hepEVD_pdgMa
 // This is a bit opinionated because:
 //  - Includes neutrinos by default.
 //  - Includes Pi0s, as its cleaner than including their decay products.
-static inline bool pdgIsVisible(const int pdgCode, const bool includeNeutrino = true) {
+inline bool pdgIsVisible(const int pdgCode, const bool includeNeutrino = true) {
     auto it = hepEVD_pdgMap.find(pdgCode);
 
     if (it == hepEVD_pdgMap.end() && pdgCode < 1000000000) {
@@ -243,7 +246,7 @@ static inline bool pdgIsVisible(const int pdgCode, const bool includeNeutrino = 
     return std::get<0>(it->second);
 }
 
-static inline std::string pdgToString(const int pdgCode, const double energy = -1.0, const std::string units = "GeV") {
+inline std::string pdgToString(const int pdgCode, const double energy = -1.0, const std::string units = "GeV") {
 
     std::string res;
     auto it = hepEVD_pdgMap.find(pdgCode);
@@ -262,7 +265,7 @@ static inline std::string pdgToString(const int pdgCode, const double energy = -
 // Check if a port is in use.
 // This is achieved by calling out to netcat, since the
 // alternatives can be a bit platform dependent / annoying.
-static inline bool portInUse(const int port) {
+inline bool portInUse(const int port) {
     const std::string cmd("nc -z localhost " + std::to_string(port) + " 2> /dev/null");
     return std::system(cmd.c_str()) == 0;
 }
@@ -398,4 +401,4 @@ template <typename EnumType> inline const std::string &enumToString(const EnumTy
 
 }; // namespace HepEVD
 
-#endif // HEP_EVD_POSITION_H
+#endif // HEP_EVD_UTILS_H

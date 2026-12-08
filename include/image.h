@@ -9,6 +9,10 @@
 #include "extern/json.hpp"
 using json = nlohmann::json;
 
+#include <stdexcept>
+#include <string>
+#include <vector>
+
 namespace HepEVD {
 
 enum ImageType { MONOCHROME, RGB };
@@ -19,10 +23,15 @@ NLOHMANN_JSON_SERIALIZE_ENUM(ImageType, {{MONOCHROME, "Monochrome"}, {RGB, "RGB"
 class MonochromeImage {
   public:
     MonochromeImage() {}
-    MonochromeImage(std::vector<std::vector<float>> &image, const std::string label = "") {
+    MonochromeImage(const std::vector<std::vector<float>> &image, const std::string label = "") {
 
         if (image.size() == 0)
             throw std::invalid_argument("MonochromeImage must have at least one row!");
+
+        for (const auto &row : image) {
+            if (row.size() != image[0].size())
+                throw std::invalid_argument("MonochromeImage rows must all be the same length!");
+        }
 
         this->m_data = image;
 
@@ -51,15 +60,15 @@ class MonochromeImage {
   protected:
     ImageType m_imageType = MONOCHROME;
     std::vector<std::vector<float>> m_data;
-    int m_width;
-    int m_height;
+    int m_width = 0;
+    int m_height = 0;
     std::string m_label;
 };
 
 // TODO: Extend later to include other image types
 using Images = std::vector<MonochromeImage>;
 
-inline static void to_json(json &j, const Images &images) {
+inline void to_json(json &j, const Images &images) {
 
     if (images.size() == 0) {
         j = json::array();
@@ -71,7 +80,7 @@ inline static void to_json(json &j, const Images &images) {
     }
 }
 
-inline static void from_json(const json &j, Images &images) {
+inline void from_json(const json &j, Images &images) {
     if (!j.is_array())
         throw std::invalid_argument("Images must be an array!");
 
