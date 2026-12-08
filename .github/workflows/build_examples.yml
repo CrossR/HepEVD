@@ -86,7 +86,8 @@ jobs:
           python -m venv .venv
           source .venv/bin/activate
           pip install .
-          pip install numpy
+          pip install numpy pandas polars pyarrow pytest
+          pytest python_bindings/tests
           cd example
           python test_python_bindings.py
         env:
