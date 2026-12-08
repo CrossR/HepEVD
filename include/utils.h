@@ -16,6 +16,7 @@ using json = nlohmann::json;
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <future>
 #include <iostream>
@@ -24,6 +25,7 @@ using json = nlohmann::json;
 #include <ostream>
 #include <random>
 #include <sstream>
+#include <unordered_map>
 
 namespace HepEVD {
 
@@ -41,7 +43,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(PropertyType,
                              {{PropertyType::CATEGORIC, "CATEGORIC"}, {PropertyType::NUMERIC, "NUMERIC"}});
 
 // Forward declare enumToString, so we can use it in Position.
-template <typename EnumType> static inline std::string enumToString(const EnumType &enumValue);
+template <typename EnumType> inline const std::string &enumToString(const EnumType &enumValue);
 
 // Store a 3D position, and include a helper for JSON production.
 class Position {
@@ -97,8 +99,8 @@ class Position {
         writer.String(is2D ? "2D" : "3D");
 
         writer.Key("hitType");
-        writer.String(enumToString(this->hitType).c_str(),
-                      static_cast<rapidjson::SizeType>(enumToString(this->hitType).length()));
+        const std::string &hitTypeString = enumToString(this->hitType);
+        writer.String(hitTypeString.c_str(), static_cast<rapidjson::SizeType>(hitTypeString.length()));
 
         writer.EndObject();
     }
@@ -145,28 +147,42 @@ class Position {
 // General helper definition.
 using Positions = std::vector<Position>;
 
-// General templated utility function to POST data to a URL.
-template <typename T> bool postData(const std::string &endPoint, const T &data) {
-    const std::string server = "localhost:" + std::to_string(EVD_PORT());
-    httplib::Client cli(server);
+// General templated utility function to POST data to a running HepEVD server.
+// Defaults to the configured host / port (see config.h). If the server had to
+// fall back to a different port, as its preferred one was in use, pass that
+// port explicitly.
+template <typename T>
+bool postData(const std::string &endPoint, const T &data, const std::string &host = HOST(),
+              const int port = EVD_PORT()) {
+    httplib::Client cli(host, port);
     auto res = cli.Post(endPoint, json(data).dump(), "application/json");
     return res.error() == httplib::Error::Success;
 }
 
-// Very basic UUID generator.
+// Very basic (random, v4-style) UUID generator.
+//
+// This is called for every hit, so the generator is created and seeded once
+// per thread, rather than constructing a std::random_device on every call.
 static std::string getUUID() {
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> dis(0, 15);
-    const char *v = "0123456789abcdef";
-    const bool dash[] = {0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0};
+    thread_local std::mt19937_64 gen = [] {
+        std::random_device rd;
+        std::seed_seq seq{rd(), rd(), rd(), rd()};
+        return std::mt19937_64(seq);
+    }();
+
+    const char *hex = "0123456789abcdef";
+    const uint64_t bits[2] = {gen(), gen()};
 
     std::string res;
+    res.reserve(36);
+
     for (int i = 0; i < 16; i++) {
-        if (dash[i])
-            res += "-";
-        res += v[dis(gen)];
-        res += v[dis(gen)];
+        if (i == 4 || i == 6 || i == 8 || i == 10)
+            res += '-';
+
+        const uint8_t byte = static_cast<uint8_t>(bits[i / 8] >> ((i % 8) * 8));
+        res += hex[byte >> 4];
+        res += hex[byte & 0xF];
     }
 
     return res;
@@ -364,10 +380,20 @@ template <typename Container> std::string parallel_to_json_array(const Container
 }
 
 // Basic helper to convert an enum to a string for JSON output.
-// Relies on nlohmann::json serialization of the enum.
-template <typename EnumType> static inline std::string enumToString(const EnumType &enumValue) {
-    json j = enumValue;
-    return j.get<std::string>();
+// Relies on nlohmann::json serialization of the enum, so the strings are
+// always defined in one place (the NLOHMANN_JSON_SERIALIZE_ENUM calls).
+//
+// Going via nlohmann::json is slow, and this is called for every hit, so the
+// results are cached. The cache is per thread, so it is safe to use when
+// serialising in parallel without any locking.
+template <typename EnumType> inline const std::string &enumToString(const EnumType &enumValue) {
+    thread_local std::unordered_map<EnumType, std::string> cache;
+
+    auto it = cache.find(enumValue);
+    if (it == cache.end())
+        it = cache.emplace(enumValue, json(enumValue).template get<std::string>()).first;
+
+    return it->second;
 }
 
 }; // namespace HepEVD
