@@ -9,6 +9,11 @@
 //
 
 import { lightColour } from "./light_state.js";
+import {
+  DEFAULT_BOX_OPACITY,
+  LIGHT_SIZE_MAX,
+  LIGHT_SIZE_MIN,
+} from "./light.js";
 
 const PLAYBACK_INTERVAL = 250; // ms between time steps.
 
@@ -16,6 +21,16 @@ let controls = undefined;
 let renderState = undefined;
 let timer = undefined;
 let expanded = false;
+
+// Display settings. These are kept as you move between events.
+const display = {
+  shown: true, // The light at all.
+  outlines: true, // The outline of every detector.
+  boxes: true, // The filled boxes of those with light.
+  opacity: DEFAULT_BOX_OPACITY,
+  minFraction: 0, // Hide detectors below this fraction of the colour scale.
+  sizeLog: 0, // log10 of the box size multiplier.
+};
 
 /**
  * Make the controls, the first time they are needed.
@@ -52,10 +67,43 @@ function getControls() {
           <option value="linear">Linear</option>
         </select>
       </label>
+      <label class="light_setting" title="Show the grey outline of every detector, even dark ones">
+        <span>Detector outlines</span>
+        <input id="light_outlines" type="checkbox" class="checkbox checkbox-xs" checked />
+      </label>
+      <label class="light_setting" title="Show the filled boxes of the detectors that saw light">
+        <span>Filled boxes</span>
+        <input id="light_boxes" type="checkbox" class="checkbox checkbox-xs" checked />
+      </label>
+      <label class="light_setting" title="How see-through the filled boxes are">
+        <span>Opacity</span>
+        <input id="light_opacity" type="range" min="0.05" max="1" step="0.05"
+          value="${DEFAULT_BOX_OPACITY}" class="range range-xs range-primary" />
+      </label>
+      <label class="light_setting" title="Hide detectors that saw less light than this, as a fraction of the colour scale">
+        <span>Hide dimmer than</span>
+        <span>
+          <input id="light_cut" type="range" min="0" max="0.95" step="0.05" value="0"
+            class="range range-xs range-primary" />
+          <span id="light_cut_value">0%</span>
+        </span>
+      </label>
+      <label class="light_setting"
+        title="Draw the detector boxes bigger or smaller (they already have a minimum size so they can be seen)">
+        <span>Box size</span>
+        <span>
+          <input id="light_size" type="range" min="${Math.log10(LIGHT_SIZE_MIN)}"
+            max="${Math.log10(LIGHT_SIZE_MAX)}" step="0.05" value="0"
+            class="range range-xs range-primary" />
+          <span id="light_size_value">1x</span>
+        </span>
+      </label>
     </div>
     <div class="light_bar">
       <button id="light_toggle" class="btn btn-xs btn-primary"
         title="Show or hide the light detector controls">Light</button>
+      <button id="light_visible" class="btn btn-xs btn-primary"
+        title="Show or hide all the light detectors (L)">&#128065;</button>
       <button id="light_play" class="btn btn-xs btn-primary"
         title="Play through time">&#9654;</button>
       <span id="light_full" class="light_full">
@@ -100,6 +148,14 @@ function getControls() {
     stepCount: get("light_step_count"),
     unit: get("light_unit"),
     scale: get("light_scale"),
+    size: get("light_size"),
+    sizeValue: get("light_size_value"),
+    visible: get("light_visible"),
+    outlines: get("light_outlines"),
+    boxes: get("light_boxes"),
+    opacity: get("light_opacity"),
+    cut: get("light_cut"),
+    cutValue: get("light_cut_value"),
   };
 
   controls.toggle.addEventListener("click", () => {
@@ -140,7 +196,100 @@ function getControls() {
     move(() => (renderState.lightData.log = controls.scale.value === "log"));
   });
 
+  controls.size.addEventListener("input", () => {
+    display.sizeLog = +controls.size.value;
+    apply((drawing) => drawing.setSizeScale(10 ** display.sizeLog));
+  });
+  controls.visible.addEventListener("click", () => toggleVisible());
+  controls.outlines.addEventListener("change", () => {
+    display.outlines = controls.outlines.checked;
+    apply((drawing) => drawing.setOutlineVisible(display.outlines));
+  });
+  controls.boxes.addEventListener("change", () => {
+    display.boxes = controls.boxes.checked;
+    apply((drawing) => drawing.setBoxesVisible(display.boxes));
+  });
+  controls.opacity.addEventListener("input", () => {
+    display.opacity = +controls.opacity.value;
+    apply((drawing) => drawing.setBoxOpacity(display.opacity));
+  });
+  controls.cut.addEventListener("input", () => {
+    display.minFraction = +controls.cut.value;
+    apply((drawing) => drawing.setMinFraction(display.minFraction));
+  });
+
+  // L shows or hides the light, unless typing in a field.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "l" && event.key !== "L") return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(event.target?.tagName)) return;
+    if (controls.root.style.display === "none") return;
+    toggleVisible();
+  });
+
   return controls;
+}
+
+/**
+ * Apply a change to the current light drawing, update the labels to match,
+ * and redraw.
+ *
+ * @param {Function} change - Called with the LightDrawing.
+ */
+function apply(change) {
+  syncDisplay();
+  const drawing = renderState?.lightDrawing;
+  if (!drawing) return;
+
+  change(drawing);
+  renderState.triggerEvent("change");
+}
+
+/**
+ * Show or hide all of the light.
+ */
+function toggleVisible() {
+  display.shown = !display.shown;
+  syncDisplay();
+  if (renderState?.lightGroup) renderState.lightGroup.visible = display.shown;
+  renderState?.triggerEvent("change");
+}
+
+/**
+ * Make the controls show the display settings.
+ */
+function syncDisplay() {
+  if (!controls) return;
+
+  controls.visible.style.opacity = display.shown ? "1" : "0.45";
+  controls.visible.title = display.shown
+    ? "Hide all the light detectors (L)"
+    : "Show the light detectors (L)";
+  controls.outlines.checked = display.outlines;
+  controls.boxes.checked = display.boxes;
+  controls.opacity.value = display.opacity;
+  controls.cut.value = display.minFraction;
+  controls.cutValue.textContent = `${Math.round(display.minFraction * 100)}%`;
+  controls.size.value = display.sizeLog;
+  const scale = 10 ** display.sizeLog;
+  controls.sizeValue.textContent = `${scale.toFixed(scale < 1 ? 2 : 1)}x`;
+}
+
+/**
+ * Put the display settings onto a freshly drawn light state.
+ *
+ * @param {RenderState} state - The render state with the drawing.
+ */
+function applyDisplay(state) {
+  const drawing = state.lightDrawing;
+  if (state.lightGroup) state.lightGroup.visible = display.shown;
+  if (!drawing) return;
+
+  drawing.setOutlineVisible(display.outlines);
+  drawing.setBoxesVisible(display.boxes);
+  drawing.setBoxOpacity(display.opacity);
+  drawing.minFraction = display.minFraction;
+  drawing.setSizeScale(10 ** display.sizeLog);
 }
 
 /**
@@ -254,6 +403,8 @@ export function bindLightControls(state) {
   ].forEach((element) => (element.disabled = !timed));
 
   updateVisibility();
+  applyDisplay(state);
+  syncDisplay();
   if (light) updateLabel();
 
   showLightControls(state);

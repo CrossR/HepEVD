@@ -107,8 +107,15 @@ export class LightState {
    */
   get defaultBinWidth() {
     const range = this.maxTime - this.minTime;
-    if (this.timeUnit === LIGHT_DEFAULT_TIME_UNIT || !(range > 0))
-      return LIGHT_DEFAULT_BIN_WIDTH;
+    if (!(range > 0)) return LIGHT_DEFAULT_BIN_WIDTH;
+
+    // Microseconds start at the Pandora width, unless the event is so short
+    // (e.g. a 15 us beam spill) that it would all be in one or two steps.
+    if (this.timeUnit === LIGHT_DEFAULT_TIME_UNIT) {
+      return range >= LIGHT_DEFAULT_BIN_WIDTH * 4
+        ? LIGHT_DEFAULT_BIN_WIDTH
+        : roundToOneFigure(range / LIGHT_DEFAULT_BINS);
+    }
 
     return roundToOneFigure(range / LIGHT_DEFAULT_BINS);
   }
