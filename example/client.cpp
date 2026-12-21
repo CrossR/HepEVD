@@ -112,6 +112,25 @@ int main(void) {
         }
     }
 
+    // A graph is nodes and the edges between them, which can each have a
+    // colour. Nodes can also have an ID, such as the ID of a particle.
+    // Here, some random nodes are joined to the ones close to them.
+    Graph graph("Similarity");
+    std::vector<PosArray> graphNodes;
+    for (unsigned int i = 0; i < 40; ++i) {
+        graphNodes.push_back({disX(gen), disY(gen), disZ(gen)});
+        graph.addNode(graphNodes.back()[0], graphNodes.back()[1], graphNodes.back()[2],
+                      graphNodes.back()[0] < 0 ? "orange" : "purple", "node_" + std::to_string(i));
+    }
+    for (size_t i = 0; i < graphNodes.size(); ++i) {
+        for (size_t j = i + 1; j < graphNodes.size(); ++j) {
+            const double distance = std::hypot(graphNodes[i][0] - graphNodes[j][0], graphNodes[i][1] - graphNodes[j][1],
+                                               graphNodes[i][2] - graphNodes[j][2]);
+            if (distance < 400.0)
+                graph.addEdge(i, j, distance < 200.0 ? "red" : "blue");
+        }
+    }
+
     // Now, lets POST this data to the server.
     if (!postData("/hits", hits)) {
         std::cout << "Error posting hits" << std::endl;
@@ -131,6 +150,10 @@ int main(void) {
     }
     if (!postData("/light", light)) {
         std::cout << "Error posting light" << std::endl;
+        return 1;
+    }
+    if (!postData("/graphs", Graphs({graph}))) {
+        std::cout << "Error posting graph" << std::endl;
         return 1;
     }
 
