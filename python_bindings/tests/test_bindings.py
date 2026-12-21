@@ -341,6 +341,83 @@ def test_light_from_dataframe():
     assert state()["light"]["samples"]["pe"] == [1.0, 4.0]
 
 
+def test_graph_nodes_and_edges():
+    HepEVD.add_graph([[0, 1, 2], [3, 4, 5], [6, 7, 8]], [[0, 1], [1, 2]], "similarity")
+    (graph,) = state()["graphs"]
+    assert graph["label"] == "similarity"
+    assert graph["nodes"]["count"] == 3 and graph["nodes"]["x"] == [0, 3, 6]
+    assert (graph["edges"]["count"], graph["edges"]["source"], graph["edges"]["target"]) == (2, [0, 1], [1, 2])
+    assert "colour" not in graph["nodes"] and "id" not in graph["nodes"] and "colour" not in graph["edges"]
+
+
+def test_graph_colours_and_ids():
+    nodes = np.array([[0, 0, 0], [1, 1, 1], [2, 2, 2]])
+    edges = np.array([[0, 1], [1, 2], [0, 2]])
+    HepEVD.add_graph(nodes, edges, node_colours="red", edge_colours=["blue", "blue", "#ff8800"], ids=[10, 11, 12])
+    graph = state()["graphs"][0]
+    assert graph["nodes"]["colour"] == {"names": ["red"], "index": 0}
+    names, index = graph["edges"]["colour"]["names"], graph["edges"]["colour"]["index"]
+    assert [names[i] for i in index] == ["blue", "blue", "#ff8800"]
+    assert graph["nodes"]["id"] == ["10", "11", "12"]
+
+    # A list of colours, a tuple of edges and numpy strings all work.
+    HepEVD.add_graph(nodes.tolist(), ((0, 1),), node_colours=np.array(["a", "b", "c"]))
+    assert len(state()["graphs"]) == 2
+
+
+def test_graph_2d_nodes():
+    U, TWO_D = HepEVD.HitType.TWO_D_U, HepEVD.HitDimension.TWO_D
+    HepEVD.add_graph([[1, 0, 5, int(TWO_D), int(U)], [2, 0, 6, int(TWO_D), int(U)]], [[0, 1]])
+    nodes = state()["graphs"][0]["nodes"]
+    # 2D nodes are drawn in XY, as 2D hits are.
+    assert (nodes["x"], nodes["y"], nodes["z"]) == ([1, 2], [5, 6], [0, 0])
+    assert nodes["dim"] == {"names": ["2D"], "index": 0} and nodes["hitType"]["names"] == ["U View"]
+
+
+def test_graph_without_edges_or_nodes():
+    HepEVD.add_graph([[0, 0, 0]], [])
+    assert state()["graphs"][0]["edges"]["count"] == 0
+    HepEVD.add_graph([], [])
+    assert len(state()["graphs"]) == 2
+    HepEVD.clear_state()
+    assert "graphs" not in state()
+
+
+def test_graph_errors():
+    nodes = [[0, 0, 0], [1, 1, 1]]
+
+    with pytest.raises(RuntimeError, match="source"):
+        HepEVD.add_graph(nodes, [[2, 0]])
+    with pytest.raises(RuntimeError, match="target"):
+        HepEVD.add_graph(nodes, [[0, 2]])
+    with pytest.raises(RuntimeError, match="target"):
+        HepEVD.add_graph(nodes, [[0, -1]])
+    with pytest.raises(RuntimeError, match="source"):
+        HepEVD.add_graph(nodes, [[0.5, 1]])
+    with pytest.raises(RuntimeError, match="2 columns"):
+        HepEVD.add_graph(nodes, [[0, 1, 1]])
+    with pytest.raises(RuntimeError, match="3 columns"):
+        HepEVD.add_graph([[0, 0]], [])
+    with pytest.raises(RuntimeError, match="need nodes"):
+        HepEVD.add_graph([], [[0, 1]])
+    with pytest.raises(RuntimeError, match="dimension"):
+        HepEVD.add_graph([[0, 0, 0, 5, 0]], [])
+    with pytest.raises(ValueError, match="3 node colours for 2"):
+        HepEVD.add_graph(nodes, [[0, 1]], node_colours=["a", "b", "c"])
+    with pytest.raises(ValueError, match="node IDs"):
+        HepEVD.add_graph(nodes, [[0, 1]], ids=["only one"])
+    assert "graphs" not in state()
+
+
+def test_large_graph():
+    rng = np.random.default_rng(1)
+    nodes = rng.random((20000, 3)) * 100
+    edges = rng.integers(0, 20000, size=(60000, 2))
+    HepEVD.add_graph(nodes, edges, node_colours="green")
+    graph = state()["graphs"][0]
+    assert (graph["nodes"]["count"], graph["edges"]["count"]) == (20000, 60000)
+
+
 def test_geometry():
     assert "sbnd" in HepEVD.list_detectors()
 

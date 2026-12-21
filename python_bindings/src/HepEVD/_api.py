@@ -436,6 +436,65 @@ def add_light(responses: ArrayLike, columns: Optional[Mapping[str, str]] = None)
     _impl.add_light(_convert.light_table(responses, True, columns))
 
 
+def _per_item(values: Any, count: int, what: str) -> list[str]:
+    """Strings for each of `count` items, from None (none), one value (for all of them) or a value each."""
+    if values is None:
+        return []
+    if isinstance(values, str):
+        return [values] * count
+
+    result = [str(value) for value in values]
+    if len(result) != count:
+        raise ValueError(f"HepEVD: Got {len(result)} {what} for {count}")
+
+    return result
+
+
+def add_graph(
+    nodes: ArrayLike,
+    edges: ArrayLike,
+    label: str = "",
+    *,
+    node_colours: Union[str, Sequence[str], None] = None,
+    edge_colours: Union[str, Sequence[str], None] = None,
+    ids: Optional[Sequence[Any]] = None,
+) -> None:
+    """Add a graph to the current state: nodes, and the edges between them.
+
+    Nodes are points, in the view of their dimension and view (as hits are),
+    and an edge is drawn when both its nodes are. Graphs can be big: tens of
+    thousands of nodes and many more edges are fine.
+
+    Args:
+        nodes: An array-like of (x, y, z) rows, or (x, y, z, dimension, view)
+            rows (the HepEVD.HitDimension and HepEVD.HitType of each node).
+        edges: An array-like of (source, target) rows, each an index into
+            the nodes.
+        label: The graph's name in the UI, where it can be shown or hidden.
+        node_colours: A colour for each node, or one colour for all of them.
+            Any CSS colour: "red", "#ff8800", "rgb(0, 128, 255)".
+        edge_colours: The same, for the edges.
+        ids: An ID for each node, such as the ID of the particle or cluster
+            it stands for.
+
+    Example:
+        >>> nodes = [[0, 0, 0], [10, 0, 0], [10, 10, 0]]
+        >>> edges = [[0, 1], [1, 2]]
+        >>> HepEVD.add_graph(nodes, edges, "Similarity", edge_colours=["red", "blue"])
+    """
+    node_table = _convert.to_array(nodes)
+    edge_table = _convert.to_array(edges)
+
+    _impl.add_graph(
+        node_table,
+        edge_table,
+        _per_item(node_colours, len(node_table), "node colours"),
+        _per_item(edge_colours, len(edge_table), "edge colours"),
+        _per_item(ids, len(node_table), "node IDs"),
+        label,
+    )
+
+
 # Fill in the shared parts of the docstrings.
 for _function, _mc in ((add_hits, False), (add_mc, True)):
     _fill_docs(

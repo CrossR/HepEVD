@@ -158,6 +158,32 @@ HepEVD.add_image(adc_values, "Collection plane")
 HepEVD.set_mc_string("\\nu_e \\rightarrow e^- + p")
 ```
 
+## Graphs
+
+A graph is nodes and the edges between them. Nodes are points (as hits are),
+and each edge is a pair of node indices. Both can have colours, which are any
+CSS colour, and nodes can have IDs.
+
+```python
+nodes = [[0, 0, 0], [10, 0, 0], [10, 10, 0]]   # (x, y, z) rows.
+edges = [[0, 1], [1, 2]]                       # (source, target) rows.
+
+HepEVD.add_graph(
+    nodes,
+    edges,
+    "Similarity",                              # Shown in the UI, to turn it on or off.
+    node_colours="orange",                     # One colour for all, or one each.
+    edge_colours=["red", "blue"],
+    ids=["cluster_0", "cluster_1", "cluster_2"],
+)
+```
+
+To colour by a value (such as a score), turn it into colours first, e.g. with
+matplotlib's colour maps. Nodes can also be 2D, by using
+(x, y, z, dimension, view) rows. An edge is only drawn when both of its nodes
+are, so a graph can be shown in the views its nodes are in. Large graphs are
+fine: tens of thousands of nodes and hundreds of thousands of edges.
+
 ## Light detectors
 
 Light detectors (PMTs, SiPMs, ...) are boxes with a response over time. Each

@@ -93,6 +93,10 @@ nanobind_add_module(
     src/include/light.hpp
     src/light.cpp
 
+    # ... Graph related code
+    src/include/graph.hpp
+    src/graph.cpp
+
     # Finally, the actual HepEVD Python Bindings
     src/HepEVD.cpp
 )

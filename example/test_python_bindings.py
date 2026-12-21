@@ -211,6 +211,29 @@ def main() -> None:
     HepEVD.add_light_detectors(detectors)
     HepEVD.add_light(responses)
 
+    # A graph is nodes and the edges between them, which is useful to show how
+    # things are connected, such as clusters or particles.
+    #
+    # Here, some random nodes are joined to the ones close to them.
+    graph_nodes = np.random.default_rng(1).uniform([-350, -600, 0], [350, 600, 1300], size=(40, 3))
+    graph_edges = []
+    edge_colours = []
+    for i in range(len(graph_nodes)):
+        for j in range(i + 1, len(graph_nodes)):
+            distance = np.linalg.norm(graph_nodes[i] - graph_nodes[j])
+            if distance < 400:
+                graph_edges.append([i, j])
+                edge_colours.append("red" if distance < 200 else "blue")
+
+    HepEVD.add_graph(
+        graph_nodes,
+        graph_edges,
+        "Similarity",
+        node_colours=["orange" if node[0] < 0 else "purple" for node in graph_nodes],
+        edge_colours=edge_colours,
+        ids=[f"node_{i}" for i in range(len(graph_nodes))],
+    )
+
     # We can now add some markers:
     #  - a 2D / 3D Point
     #  - a 2D / 3D Line

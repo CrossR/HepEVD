@@ -17,6 +17,7 @@
 // And any local includes...
 #include "include/geometry.hpp"
 #include "include/global.hpp"
+#include "include/graph.hpp"
 #include "include/hits.hpp"
 #include "include/images.hpp"
 #include "include/light.hpp"
@@ -92,6 +93,8 @@ std::string current_state_json() {
     j["images"] = state->m_images;
     if (!state->m_light.empty())
         j["light"] = state->m_light;
+    if (!state->m_graphs.empty())
+        j["graphs"] = state->m_graphs;
     return j.dump();
 }
 
@@ -203,6 +206,13 @@ NB_MODULE(_hepevd_impl, m) {
 
     // Testing / debugging only.
     m.def("_current_state", &current_state_json, "The current state as a JSON string. For tests / debugging.");
+
+    // Graphs
+    m.def("add_graph", &HepEVD_py::add_graph, "Add a graph. See HepEVD.add_graph.", nb::arg("nodes"), nb::arg("edges"),
+          nb::arg("node_colours"), nb::arg("edge_colours"), nb::arg("ids"), nb::arg("label"),
+          nb::sig("def add_graph(nodes: " HEP_EVD_TABLE ", edges: " HEP_EVD_TABLE
+                  ", node_colours: collections.abc.Sequence[str], edge_colours: collections.abc.Sequence[str], "
+                  "ids: collections.abc.Sequence[str], label: str) -> None"));
 
     // Light detectors
     m.def("add_light_detectors", &HepEVD_py::add_light_detectors,
