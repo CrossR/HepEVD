@@ -9,25 +9,9 @@
 // Don't make more bins than a slider can sensibly step through.
 export const LIGHT_MAX_BINS = 5000;
 
-// The bin width to aim for, as the number of bins across the whole time range.
-const TARGET_BINS = 30;
-
-/**
- * Round a width up to a "nice" one (1, 2 or 5 times a power of ten), so the
- * default bin width isn't something like 43.3333.
- *
- * @param {number} width - The width to round.
- * @returns {number} The nice width.
- */
-export function niceWidth(width) {
-  if (!(width > 0) || !Number.isFinite(width)) return 1;
-
-  const power = Math.pow(10, Math.floor(Math.log10(width)));
-  const mantissa = width / power;
-  const nice = mantissa <= 1 ? 1 : mantissa <= 2 ? 2 : mantissa <= 5 ? 5 : 10;
-
-  return nice * power;
-}
+// The time bin width to start with (in us), which is the same as the Pandora
+// event display. A short event just has fewer bins.
+export const LIGHT_DEFAULT_BIN_WIDTH = 50;
 
 /**
  * Get the colour of a response, as a fraction (0 to 1) of the colour scale.
@@ -96,7 +80,7 @@ export class LightState {
     this.bins = [];
     this.maxBinPE = 0;
 
-    if (this.hasTime) this.setBinWidth(this.defaultBinWidth());
+    if (this.hasTime) this.setBinWidth(LIGHT_DEFAULT_BIN_WIDTH);
   }
 
   /**
@@ -105,14 +89,6 @@ export class LightState {
    */
   get hasTime() {
     return this.sampleTime.length > 0;
-  }
-
-  /**
-   * The time bin width to start with: a nice number giving around 30 bins.
-   * @returns {number}
-   */
-  defaultBinWidth() {
-    return niceWidth((this.maxTime - this.minTime) / TARGET_BINS);
   }
 
   /**
