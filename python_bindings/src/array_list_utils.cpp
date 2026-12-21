@@ -77,6 +77,10 @@ DoubleTable getTable(nb::handle obj) {
     DoubleTable table;
 
     if (nb::isinstance<nb::ndarray<nb::ro>>(obj)) {
+        // An empty array, such as np.array([]), has no columns, so is an empty table.
+        if (nb::cast<nb::ndarray<nb::ro>>(obj).size() == 0)
+            return table;
+
         const auto array = nb::cast<DoubleArray<nb::ndim<2>>>(obj);
         table.rows = array.shape(0);
         table.cols = array.shape(1);
