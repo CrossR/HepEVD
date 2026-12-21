@@ -32,6 +32,7 @@
 #include "extern/json.hpp"
 using json = nlohmann::json;
 
+#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -59,6 +60,9 @@ class Graph {
 
     // Add a node, which returns the node's index, to use for edges.
     size_t addNode(const Position &position, std::string colour = "", std::string id = "") {
+        if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z))
+            throw std::invalid_argument("HepEVD: Graph node positions must be finite numbers!");
+
         m_nodes.push_back({position, std::move(colour), std::move(id)});
         return m_nodes.size() - 1;
     }
@@ -227,7 +231,12 @@ class Graph {
             throw std::invalid_argument("HepEVD: Graph edge columns must all be the same length!");
 
         for (size_t i = 0; i < edgeCount; ++i) {
-            parsed.addEdge(edges.at("source")[i], edges.at("target")[i],
+            const auto &source = edges.at("source")[i];
+            const auto &target = edges.at("target")[i];
+            if (!source.is_number_unsigned() || !target.is_number_unsigned())
+                throw std::invalid_argument("HepEVD: Graph edges must join nodes by whole, positive indices!");
+
+            parsed.addEdge(source.get<size_t>(), target.get<size_t>(),
                            edges.contains("colour") ? categoricalValue(edges.at("colour"), i, edgeCount) : "");
         }
 
