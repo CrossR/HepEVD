@@ -11,6 +11,7 @@
 // Include everything...
 #include "include/config.h"
 #include "include/geometry.h"
+#include "include/graph.h"
 #include "include/hits.h"
 #include "include/light.h"
 #include "include/marker.h"

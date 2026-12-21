@@ -11,6 +11,7 @@
 
 #include "config.h"
 #include "geometry.h"
+#include "graph.h"
 #include "hits.h"
 #include "marker.h"
 #include "particle.h"
@@ -151,6 +152,14 @@ class HepEVDServer {
     }
     LightResponse getLight() { return this->getState()->m_light; }
 
+    // Add graphs (nodes and the edges between them).
+    bool addGraphs(const Graphs &inputGraphs) {
+        auto &graphs = this->getState()->m_graphs;
+        graphs.insert(graphs.end(), inputGraphs.begin(), inputGraphs.end());
+        return true;
+    }
+    Graphs getGraphs() { return this->getState()->m_graphs; }
+
     bool addParticles(const Particles &inputParticles) {
         auto &particles = this->getState()->m_particles;
         particles.insert(particles.end(), inputParticles.begin(), inputParticles.end());
@@ -230,6 +239,15 @@ class HepEVDServer {
         writer.raw(markers);
         writer.key("images");
         writer.raw(images);
+
+        // Only sent if there are any graphs.
+        if (!state.m_graphs.empty()) {
+            writer.key("graphs");
+            writer.startArray();
+            for (const auto &graph : state.m_graphs)
+                graph.writeJson(writer);
+            writer.endArray();
+        }
 
         // Only sent if there are any light detectors.
         if (!state.m_light.empty()) {
@@ -337,6 +355,19 @@ inline void HepEVDServer::registerRoutes() {
             const Images images = json::parse(req.body);
             WriteLock lock(this->m_mutex);
             this->addImages(images);
+            res.set_content("OK", "text/plain");
+        } catch (const std::exception &e) {
+            res.status = 400;
+            res.set_content("Error: " + std::string(e.what()), "text/plain");
+        }
+    });
+
+    // Graphs, as nodes and edges.
+    this->m_server.Post("/graphs", [this](const Request &req, Response &res) {
+        try {
+            const Graphs graphs = json::parse(req.body);
+            WriteLock lock(this->m_mutex);
+            this->addGraphs(graphs);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
             res.status = 400;

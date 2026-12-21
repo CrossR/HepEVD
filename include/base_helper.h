@@ -189,6 +189,15 @@ inline void addLight(const LightResponse &light) {
     hepEVDServer->addLight(light);
 }
 
+inline void addGraph(const Graph &graph) {
+    if (!isServerInitialised())
+        return;
+
+    hepEVDLog("Adding a graph with " + std::to_string(graph.nodeCount()) + " nodes and " +
+              std::to_string(graph.edgeCount()) + " edges to the event display...");
+    hepEVDServer->addGraphs({graph});
+}
+
 }; // namespace HepEVD
 
 #endif // HEP_EVD_BASE_HELPER_H
