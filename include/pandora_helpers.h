@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 
 // SDK Includes
@@ -221,7 +222,12 @@ static LightResponse getLightResponse(const pandora::CaloHitList *opHits,
         if (time < minTime || time >= maxTime)
             continue;
 
-        light.addSample(detector, time, pOpHit->GetInputEnergy());
+        try {
+            light.addSample(detector, time, pOpHit->GetInputEnergy());
+        } catch (const std::invalid_argument &) {
+            // A hit with a non-finite position, size, time or energy can't be shown, so skip it.
+            continue;
+        }
     }
 
     return light;
