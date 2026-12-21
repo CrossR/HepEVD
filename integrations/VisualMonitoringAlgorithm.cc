@@ -35,7 +35,35 @@ using namespace pandora;
 #define HEP_EVD_PANDORA_HELPERS 1
 #include "hep_evd.h"
 
+#include <map>
+#include <mutex>
+
 namespace lar_content {
+
+namespace {
+
+// OpHits are pretty new...
+//
+// To keep backwards compatibility for a bit, store this outside the algorithm,
+// so that if compiled against an older version of LArContent, it will still
+// work.
+std::mutex opHitListNamesMutex;
+std::map<const VisualMonitoringAlgorithm *, StringVector> opHitListNamesMap;
+
+// Show the optical hits in a list as light detectors.
+void showOpHitList(const Algorithm &algorithm, const std::string &listName) {
+    const CaloHitList *pOpHitList = NULL;
+
+    if (STATUS_CODE_SUCCESS != PandoraContentApi::GetList(algorithm, listName, pOpHitList)) {
+        if (PandoraContentApi::GetSettings(algorithm)->ShouldDisplayAlgorithmInfo())
+            std::cout << "VisualMonitoringAlgorithm: optical hit list " << listName << " unavailable." << std::endl;
+        return;
+    }
+
+    HepEVD::addOpHits(pOpHitList);
+}
+
+} // namespace
 
 VisualMonitoringAlgorithm::VisualMonitoringAlgorithm()
     : m_showCurrentMCParticles(false), m_showCurrentCaloHits(false), m_showCurrentTracks(false),
@@ -74,6 +102,18 @@ StatusCode VisualMonitoringAlgorithm::Run() {
          iter != iterEnd; ++iter) {
         stateName = "SelectedCaloHitLists";
         this->VisualizeCaloHitList(*iter);
+    }
+
+    // Show specified lists of optical hits
+    StringVector opHitListNames;
+    {
+        std::lock_guard<std::mutex> lock(opHitListNamesMutex);
+        opHitListNames = opHitListNamesMap[this];
+    }
+
+    for (StringVector::const_iterator iter = opHitListNames.begin(), iterEnd = opHitListNames.end(); iter != iterEnd;
+         ++iter) {
+        showOpHitList(*this, *iter);
     }
 
     // Show current cluster list
@@ -313,6 +353,14 @@ StatusCode VisualMonitoringAlgorithm::ReadSettings(const TiXmlHandle xmlHandle) 
 
     PANDORA_RETURN_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,
                                     XmlHelper::ReadVectorOfValues(xmlHandle, "CaloHitListNames", m_caloHitListNames));
+
+    StringVector opHitListNames;
+    PANDORA_RETURN_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,
+                                    XmlHelper::ReadVectorOfValues(xmlHandle, "OpHitListNames", opHitListNames));
+    {
+        std::lock_guard<std::mutex> lock(opHitListNamesMutex);
+        opHitListNamesMap[this] = opHitListNames;
+    }
 
     PANDORA_RETURN_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=,
                                     XmlHelper::ReadValue(xmlHandle, "ShowCurrentClusters", m_showCurrentClusters));
