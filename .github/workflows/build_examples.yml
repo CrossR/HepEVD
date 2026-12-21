@@ -60,6 +60,9 @@ jobs:
           test "$(check geometry "len(d['volumes'])")" = "2"
           test "$(check state "len(d['light']['detectors']['x'])")" = "48"
           test "$(check state "len(d['light']['samples']['time']) > 0")" = "True"
+          test "$(check state "len(d['graphs'])")" = "1"
+          test "$(check state "d['graphs'][0]['nodes']['count']")" = "40"
+          test "$(check state "d['graphs'][0]['edges']['count'] > 0")" = "True"
           curl -s "http://${HEP_EVD_HOST}:${HEP_EVD_PORT}/quit" || true
           wait
         env:
