@@ -180,6 +180,15 @@ inline void addMarkers(const Markers &markers) {
     hepEVDServer->addMarkers(markers);
 }
 
+inline void addLight(const LightResponse &light) {
+    if (!isServerInitialised())
+        return;
+
+    hepEVDLog("Adding " + std::to_string(light.detectorCount()) + " light detectors, with " +
+              std::to_string(light.sampleCount()) + " responses, to the event display...");
+    hepEVDServer->addLight(light);
+}
+
 }; // namespace HepEVD
 
 #endif // HEP_EVD_BASE_HELPER_H

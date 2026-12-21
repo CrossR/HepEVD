@@ -144,6 +144,13 @@ class HepEVDServer {
     }
     Images getImages() { return this->getState()->m_images; }
 
+    // Add light detector responses, which are added to any already there.
+    bool addLight(const LightResponse &inputLight) {
+        this->getState()->m_light.merge(inputLight);
+        return true;
+    }
+    LightResponse getLight() { return this->getState()->m_light; }
+
     bool addParticles(const Particles &inputParticles) {
         auto &particles = this->getState()->m_particles;
         particles.insert(particles.end(), inputParticles.begin(), inputParticles.end());
@@ -223,6 +230,12 @@ class HepEVDServer {
         writer.raw(markers);
         writer.key("images");
         writer.raw(images);
+
+        // Only sent if there are any light detectors.
+        if (!state.m_light.empty()) {
+            writer.key("light");
+            state.m_light.writeJson(writer);
+        }
 
         writer.endObject();
 
@@ -324,6 +337,19 @@ inline void HepEVDServer::registerRoutes() {
             const Images images = json::parse(req.body);
             WriteLock lock(this->m_mutex);
             this->addImages(images);
+            res.set_content("OK", "text/plain");
+        } catch (const std::exception &e) {
+            res.status = 400;
+            res.set_content("Error: " + std::string(e.what()), "text/plain");
+        }
+    });
+
+    // Light detectors and their responses over time.
+    this->m_server.Post("/light", [this](const Request &req, Response &res) {
+        try {
+            const LightResponse light = json::parse(req.body);
+            WriteLock lock(this->m_mutex);
+            this->addLight(light);
             res.set_content("OK", "text/plain");
         } catch (const std::exception &e) {
             res.status = 400;

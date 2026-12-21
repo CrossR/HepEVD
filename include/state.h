@@ -12,6 +12,7 @@
 #include "geometry.h"
 #include "hits.h"
 #include "image.h"
+#include "light.h"
 #include "marker.h"
 #include "particle.h"
 
@@ -42,7 +43,7 @@ class EventState {
 
     bool isEmpty() const {
         return m_name.size() == 0 && m_particles.empty() && m_hits.empty() && m_mcHits.empty() && m_markers.empty() &&
-               m_images.empty();
+               m_images.empty() && m_light.empty();
     }
 
     void clear(const bool resetMCTruth = false) {
@@ -52,6 +53,7 @@ class EventState {
         m_mcHits.clear();
         m_markers.clear();
         m_images.clear();
+        m_light.clear();
 
         invalidateHitCache();
 
@@ -105,6 +107,7 @@ class EventState {
              {"mcHits", state.m_mcHits.size()},
              {"markers", state.m_markers.size()},
              {"images", state.m_images.size()},
+             {"lightDetectors", state.m_light.detectorCount()},
              {"mcTruth", state.m_mcTruth}};
     }
 
@@ -114,6 +117,7 @@ class EventState {
     MCHits m_mcHits;
     Markers m_markers;
     Images m_images;
+    LightResponse m_light;
     std::string m_mcTruth;
 
   private:
@@ -139,7 +143,7 @@ inline void to_json(json &j, const EventStates &states) {
     for (const auto &state : states) {
         // Don't include empty states.
         if (state.second.m_hits.size() == 0 && state.second.m_mcHits.size() == 0 &&
-            state.second.m_markers.size() == 0 && state.second.m_particles.size() == 0)
+            state.second.m_markers.size() == 0 && state.second.m_particles.size() == 0 && state.second.m_light.empty())
             continue;
         j.push_back({{"id", state.first}, {"state", state.second}});
     }
