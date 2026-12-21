@@ -40,7 +40,7 @@ function getControls() {
         <span>
           <input id="light_step_width" type="number" min="0" step="any"
             class="input input-xs" />
-          us
+          <span id="light_unit">us</span>
         </span>
       </label>
       <div id="light_step_count" class="light_note"></div>
@@ -98,6 +98,7 @@ function getControls() {
     settingsButton: get("light_settings_button"),
     stepWidth: get("light_step_width"),
     stepCount: get("light_step_count"),
+    unit: get("light_unit"),
     scale: get("light_scale"),
   };
 
@@ -199,9 +200,10 @@ function updateLabel() {
   const range = light.timeRange;
 
   controls.label.textContent = range
-    ? `${format(range[0], light.binWidth)} to ${format(range[1], light.binWidth)} us  |  ${pe} PE`
+    ? `${format(range[0], light.binWidth)} to ${format(range[1], light.binWidth)} ${light.timeUnit}  |  ${pe} PE`
     : `Whole event  |  ${pe} PE`;
 
+  controls.unit.textContent = light.timeUnit;
   controls.slider.max = light.nBins;
   controls.slider.value = light.position;
 
@@ -212,7 +214,7 @@ function updateLabel() {
   if (document.activeElement !== controls.stepWidth)
     controls.stepWidth.value = light.hasTime ? light.binWidth : "";
   controls.stepCount.textContent = light.hasTime
-    ? `${light.nBins} steps across ${format(light.maxTime - light.minTime, light.binWidth)} us`
+    ? `${light.nBins} steps across ${format(light.maxTime - light.minTime, light.binWidth)} ${light.timeUnit}`
     : "No timed responses";
   controls.scale.value = light.log ? "log" : "linear";
 }

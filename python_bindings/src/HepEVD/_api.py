@@ -411,7 +411,9 @@ def add_light_detectors(detectors: ArrayLike, columns: Optional[Mapping[str, str
     _impl.add_light_detectors(_convert.light_table(detectors, False, columns))
 
 
-def add_light(responses: ArrayLike, columns: Optional[Mapping[str, str]] = None) -> None:
+def add_light(
+    responses: ArrayLike, columns: Optional[Mapping[str, str]] = None, time_unit: str = "us"
+) -> None:
     """Add light detector responses to the current state.
 
     Each response is a time and an amount of light (PE) seen by one detector.
@@ -424,16 +426,17 @@ def add_light(responses: ArrayLike, columns: Optional[Mapping[str, str]] = None)
         responses: Either an array-like of (x, y, z, x_width, y_width,
             z_width, time, pe) rows, or a table with named columns: x, y, z,
             x_width (or dx), y_width, z_width, time (or t), pe (or npe).
-            Positions are the box centres. The time unit is up to you (the
-            UI shows it as given), but microseconds are usual.
+            Positions are the box centres.
         columns: For tables, which column to use for each of those names,
             e.g. {"pe": "n_photons"}.
+        time_unit: The unit of the times, which the UI shows next to them
+            ("us" for microseconds, by default; or "ns", "ms", ...).
 
     Examples:
         >>> HepEVD.add_light(np.array([[0, 10, 20, 5, 5, 5, 1.5, 12.0]]))
         >>> HepEVD.add_light(df, columns={"pe": "n_photons"})
     """
-    _impl.add_light(_convert.light_table(responses, True, columns))
+    _impl.add_light(_convert.light_table(responses, True, columns), time_unit)
 
 
 def _per_item(values: Any, count: int, what: str) -> list[str]:

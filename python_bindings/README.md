@@ -197,6 +197,9 @@ HepEVD.add_light(responses)
 # Or a table with named columns (x, y, z, x_width, y_width, z_width, time, pe).
 HepEVD.add_light(df, columns={"pe": "n_photons"})
 
+# Times are in microseconds, unless you say otherwise.
+HepEVD.add_light(responses_ns, time_unit="ns")
+
 # Show the quiet detectors too, so you can see where they all are.
 HepEVD.add_light_detectors(all_detectors)  # (x, y, z, x_width, y_width, z_width)
 ```
@@ -271,7 +274,7 @@ source .venv/bin/activate
 # Build and install the bindings, from the top of the repo...
 pip install .
 
-# ...and test them.
-pip install pytest numpy pandas
-HEP_EVD_NO_DISPLAY=1 pytest python_bindings/tests
+# ...and try them out, with the example.
+pip install numpy pandas
+HEP_EVD_NO_DISPLAY=1 python example/test_python_bindings.py
 ```

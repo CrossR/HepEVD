@@ -23,7 +23,7 @@ void add_light_detectors(nb::handle detectors);
  *
  * @param responses A 2D table of (x, y, z, x_width, y_width, z_width, time, pe) rows.
  */
-void add_light(nb::handle responses);
+void add_light(nb::handle responses, const std::string &timeUnit);
 
 } // namespace HepEVD_py
 

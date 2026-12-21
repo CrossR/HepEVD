@@ -14,9 +14,12 @@
 //   {
 //     "detectors": {"x": [...], "y": [...], "z": [...],
 //                   "xWidth": [...], "yWidth": [...], "zWidth": [...]},
-//     "samples":   {"detector": [...], "time": [...], "pe": [...]}
+//     "samples":   {"detector": [...], "time": [...], "pe": [...]},
+//     "timeUnit":  "us"
 //   }
-// where each sample's "detector" is an index into the detector columns.
+// where each sample's "detector" is an index into the detector columns, and
+// the time unit is just the label the UI shows for the times (microseconds
+// by default).
 
 #ifndef HEP_EVD_LIGHT_H
 #define HEP_EVD_LIGHT_H
@@ -31,6 +34,7 @@ using json = nlohmann::json;
 #include <cstddef>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace HepEVD {
@@ -73,8 +77,16 @@ class LightResponse {
         m_samplePE.push_back(pe);
     }
 
+    // The unit of the sample times, as shown in the UI. Microseconds by default.
+    void setTimeUnit(std::string unit) { m_timeUnit = unit.empty() ? DEFAULT_TIME_UNIT : std::move(unit); }
+    const std::string &timeUnit() const { return m_timeUnit; }
+
     // Add everything from another response (e.g. from a second algorithm).
+    // If the other response has its own time unit, that is used from now on.
     void merge(const LightResponse &other) {
+        if (other.m_timeUnit != DEFAULT_TIME_UNIT)
+            m_timeUnit = other.m_timeUnit;
+
         std::vector<size_t> remap;
         remap.reserve(other.m_detectors.size());
         for (const auto &detector : other.m_detectors)
@@ -93,6 +105,7 @@ class LightResponse {
         m_sampleDetector.clear();
         m_sampleTime.clear();
         m_samplePE.clear();
+        m_timeUnit = DEFAULT_TIME_UNIT;
     }
 
     bool empty() const { return m_detectors.empty(); }
@@ -145,6 +158,9 @@ class LightResponse {
         writer.endArray();
         writer.endObject();
 
+        writer.key("timeUnit");
+        writer.string(m_timeUnit);
+
         writer.endObject();
     }
 
@@ -193,10 +209,16 @@ class LightResponse {
             }
         }
 
+        if (j.contains("timeUnit"))
+            parsed.setTimeUnit(j.at("timeUnit").get<std::string>());
+
         light = std::move(parsed);
     }
 
   private:
+    static inline const std::string DEFAULT_TIME_UNIT = "us";
+
+    std::string m_timeUnit = DEFAULT_TIME_UNIT;
     std::vector<LightDetector> m_detectors;
     std::map<std::array<double, 6>, size_t> m_lookup;
 

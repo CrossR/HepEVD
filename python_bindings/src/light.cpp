@@ -57,7 +57,7 @@ void add_light_detectors(nb::handle detectors) {
     HepEVD::addLight(light);
 }
 
-void add_light(nb::handle responses) {
+void add_light(nb::handle responses, const std::string &timeUnit) {
 
     if (!HepEVD::isServerInitialised())
         return;
@@ -66,6 +66,7 @@ void add_light(nb::handle responses) {
         readLightTable(responses, 8, "Light responses (x, y, z, x_width, y_width, z_width, time, pe)");
 
     HepEVD::LightResponse light;
+    light.setTimeUnit(timeUnit);
     for (size_t i = 0; i < table.rows; i++) {
         const double *row = table.row(i);
         light.addSample(detectorFromRow(row), row[6], row[7]);

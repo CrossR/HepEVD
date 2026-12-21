@@ -219,7 +219,8 @@ NB_MODULE(_hepevd_impl, m) {
           "Add light detectors. See HepEVD.add_light_detectors.", nb::arg("detectors"),
           nb::sig("def add_light_detectors(detectors: " HEP_EVD_TABLE ") -> None"));
     m.def("add_light", &HepEVD_py::add_light, "Add light detector responses. See HepEVD.add_light.",
-          nb::arg("responses"), nb::sig("def add_light(responses: " HEP_EVD_TABLE ") -> None"));
+          nb::arg("responses"), nb::arg("time_unit") = "us",
+          nb::sig("def add_light(responses: " HEP_EVD_TABLE ", time_unit: str = 'us') -> None"));
 
     // Images
     m.def("add_image", &HepEVD_py::add_image, "Add a 2D image. See HepEVD.add_image.", nb::arg("image"),

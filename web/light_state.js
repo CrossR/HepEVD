@@ -9,9 +9,25 @@
 // Don't make more bins than a slider can sensibly step through.
 export const LIGHT_MAX_BINS = 5000;
 
-// The time bin width to start with (in us), which is the same as the Pandora
-// event display. A short event just has fewer bins.
+// The time unit to assume, if the data doesn't say.
+export const LIGHT_DEFAULT_TIME_UNIT = "us";
+
+// The time bin width to start with when the times are in us, which is the same
+// as the Pandora event display. A short event just has fewer bins.
 export const LIGHT_DEFAULT_BIN_WIDTH = 50;
+
+// For other units, the width isn't known, so aim for around this many bins.
+const LIGHT_DEFAULT_BINS = 20;
+
+/**
+ * Round a number to one significant figure, e.g. 0.37 to 0.4 and 1234 to 1000.
+ * @param {number} value - A positive number.
+ * @returns {number} The rounded number.
+ */
+function roundToOneFigure(value) {
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  return Math.round(value / magnitude) * magnitude;
+}
 
 /**
  * Get the colour of a response, as a fraction (0 to 1) of the colour scale.
@@ -33,6 +49,7 @@ export class LightState {
   constructor(light) {
     this.detectors = light.detectors;
     this.count = light.detectors.x.length;
+    this.timeUnit = light.timeUnit || LIGHT_DEFAULT_TIME_UNIT;
 
     // Only keep the responses that can be drawn: a real time, and some light.
     const { detector, time, pe } = light.samples ?? {
@@ -80,7 +97,20 @@ export class LightState {
     this.bins = [];
     this.maxBinPE = 0;
 
-    if (this.hasTime) this.setBinWidth(LIGHT_DEFAULT_BIN_WIDTH);
+    if (this.hasTime) this.setBinWidth(this.defaultBinWidth);
+  }
+
+  /**
+   * The bin width to start with: 50 for microseconds, as in Pandora, or for
+   * other units, whatever gives a reasonable number of bins.
+   * @returns {number}
+   */
+  get defaultBinWidth() {
+    const range = this.maxTime - this.minTime;
+    if (this.timeUnit === LIGHT_DEFAULT_TIME_UNIT || !(range > 0))
+      return LIGHT_DEFAULT_BIN_WIDTH;
+
+    return roundToOneFigure(range / LIGHT_DEFAULT_BINS);
   }
 
   /**
@@ -101,6 +131,9 @@ export class LightState {
   setBinWidth(width) {
     if (!this.hasTime || !(width > 0) || !Number.isFinite(width))
       return this.binWidth;
+
+    // Stay at the same time, rather than the same bin number, when the bins change.
+    const start = this.timeRange?.[0];
 
     const range = this.maxTime - this.minTime;
     this.binWidth = Math.max(width, range / (LIGHT_MAX_BINS - 1));
@@ -130,7 +163,13 @@ export class LightState {
       pe: Float32Array.from(entries, (e) => e[1]),
     }));
 
-    this.position = Math.min(this.position, this.nBins);
+    this.position =
+      start === undefined || start === null
+        ? Math.min(this.position, this.nBins)
+        : Math.min(
+            Math.floor((start - this.minTime) / this.binWidth) + 1,
+            this.nBins,
+          );
     return this.binWidth;
   }
 
