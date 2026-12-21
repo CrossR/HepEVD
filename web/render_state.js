@@ -7,7 +7,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 import { fitSceneInCamera, setupControls } from "./camera_and_controls.js";
 import { getCategoricalLutConf, getContinuousLutConf } from "./colourmaps.js";
-import { BUTTON_ID, HIT_CONFIG } from "./constants.js";
+import { BUTTON_ID, DEFAULT_HIT_CLASS, HIT_CONFIG } from "./constants.js";
+import { GraphDataState } from "./graph_data_state.js";
+import { drawGraphs } from "./graph.js";
 import { getMCColouring } from "./helpers.js";
 import { HitDataState } from "./hit_data_state.js";
 import { HitTypeState } from "./hit_type_state.js";
@@ -25,6 +27,7 @@ import {
   enableMCToggle,
   isButtonActive,
   populateDropdown,
+  populateGraphToggle,
   populateMarkerToggle,
   populateTypeToggle,
   setupParticleMenu,
@@ -49,6 +52,7 @@ export class RenderState {
     geometry,
     stateInfo,
     light = null,
+    graphs = [],
   ) {
     // Basic, crucial information...
     this.name = name;
@@ -73,6 +77,7 @@ export class RenderState {
     this.mcHitGroup = getGroup();
     this.markerGroup = getGroup();
     this.lightGroup = getGroup();
+    this.graphGroup = getGroup();
 
     // Initial setup of the groups...
     this.mcHitGroup.visible = false;
@@ -86,6 +91,7 @@ export class RenderState {
       geometry,
       stateInfo,
       light,
+      graphs,
     );
 
     // Add all the groups...
@@ -94,6 +100,7 @@ export class RenderState {
     this.scene.add(this.mcHitGroup);
     this.scene.add(this.markerGroup);
     this.scene.add(this.lightGroup);
+    this.scene.add(this.graphGroup);
 
     // Finally, store a reference to the other renderer.
     // If this renderer turns on, we need to turn the other off.
@@ -135,7 +142,8 @@ export class RenderState {
       this.hitGroup.children.length +
       this.mcHitGroup.children.length +
       this.markerGroup.children.length +
-      this.lightGroup.children.length
+      this.lightGroup.children.length +
+      this.graphGroup.children.length
     );
   }
 
@@ -145,6 +153,14 @@ export class RenderState {
    */
   get hasLight() {
     return !!this.lightData;
+  }
+
+  /**
+   * Whether there are any graphs to show in this view.
+   * @returns {boolean} Whether there are graphs.
+   */
+  get hasGraphs() {
+    return this.graphData.length > 0;
   }
 
   /**
@@ -172,6 +188,7 @@ export class RenderState {
    * @param {Object} geometry - The detector geometry to render.
    * @param {Object} stateInfo - High level state information.
    * @param {Object} light - The light detectors and their responses, if any.
+   * @param {Array} graphs - The graphs (nodes and edges) to render.
    */
   updateData(
     particles,
@@ -181,6 +198,7 @@ export class RenderState {
     geometry,
     stateInfo,
     light = null,
+    graphs = [],
   ) {
     // Data Setup, first the top level static arrays...
     this.detectorGeometry = geometry;
@@ -192,6 +210,9 @@ export class RenderState {
         ? new LightState(light)
         : null;
     this.lightDrawing = undefined;
+
+    // And the graphs, which are only the ones with nodes in this view.
+    this.graphData = new GraphDataState(graphs, this.hitDim);
 
     // Filter the particles to only those that have hits in the current
     // dimension.
@@ -222,11 +243,11 @@ export class RenderState {
     // a single hit here, and then render that out.
     const nothingButMC =
       filteredParticles.length === 0 && hits.length === 0 && mcHits.length > 0;
-    const nothingButLight =
+    const nothingButExtras =
       filteredParticles.length === 0 &&
       hits.length === 0 &&
       mcHits.length === 0 &&
-      this.hasLight;
+      (this.hasLight || this.hasGraphs);
 
     if (nothingButMC) {
       // If there is zero "real" hits to render, but there are MC hits,
@@ -238,13 +259,21 @@ export class RenderState {
       };
 
       hits = [hit];
-    } else if (nothingButLight) {
-      // Similarly, if all there is is light, fake a single hit far away, so
-      // the view is set up as it is for any other event.
+    } else if (nothingButExtras) {
+      // Similarly, if all there is is light or graphs, fake a single hit far
+      // away, so the view is set up as it is for any other event.
       hits = [
         {
-          id: "light_placeholder",
-          position: { x: 1e6, y: 0, z: 0, dim: "3D", hitType: "GENERAL" },
+          id: "extras_placeholder",
+          position: {
+            x: 1e6,
+            y: 0,
+            z: 0,
+            dim: this.hitDim,
+            hitType: this.hasGraphs
+              ? this.graphData.firstHitType
+              : DEFAULT_HIT_CLASS,
+          },
           energy: 0,
         },
       ];
@@ -430,6 +459,22 @@ export class RenderState {
   }
 
   /**
+   * Renders the graphs in this view, for those that are switched on.
+   */
+  renderGraphs() {
+    this.disposeGroup(this.graphGroup);
+    drawGraphs(
+      this.graphGroup,
+      this.graphData.build(this.hitTypeState),
+      this.hitDim,
+    );
+
+    this.graphGroup.matrixAutoUpdate = false;
+    this.graphGroup.matrixWorldAutoUpdate = false;
+    this.triggerEvent("change");
+  }
+
+  /**
    * Renders the current markers for the state.
    * Clears the hit group and then draws the hits with the active hit colours.
    */
@@ -519,8 +564,10 @@ export class RenderState {
     toggleButton(`types_${this.hitDim}`, hitType, false);
     this.toggleScene(this.hitDim);
 
-    // Finally, render the event hits!
+    // Finally, render the event hits! Graphs only show the nodes of the
+    // active hit types too.
     this.renderEvent();
+    this.renderGraphs();
   }
 
   // If any markers are toggled, update the list.
@@ -535,6 +582,17 @@ export class RenderState {
 
     // Finally, render the new markers!
     this.renderMarkers();
+  }
+
+  // If a graph is switched on or off, draw the graphs again.
+  onGraphChange(index) {
+    this.graphData.toggle(index);
+
+    // Now that the internal state is correct, correct the UI.
+    toggleButton(`graphs_${this.hitDim}`, index, false);
+    this.toggleScene(this.hitDim);
+
+    this.renderGraphs();
   }
 
   // If any particle interaction types are toggled, update the list.
@@ -582,8 +640,10 @@ export class RenderState {
         this.mcHitGroup,
         this.markerGroup,
         this.lightGroup,
+        this.graphGroup,
       ].forEach((group) => this.disposeGroup(group));
       this.lightDrawing = undefined;
+      populateGraphToggle(this.hitDim, [], () => {});
       if (this.hitDim === "3D") bindLightControls(this);
       setupParticleMenu(this);
       this.triggerEvent("change");
@@ -596,6 +656,7 @@ export class RenderState {
     this.renderGeometry();
     this.renderEvent();
     this.renderLight();
+    this.renderGraphs();
     if (this.hitDim === "3D") bindLightControls(this);
 
     // Fill in any dropdown entries, or hit class toggles.
@@ -612,6 +673,11 @@ export class RenderState {
       this.markerData.markers,
       this.particleData.particles,
       (markerType) => this.onMarkerChange(markerType),
+    );
+
+    // And the graph toggles.
+    populateGraphToggle(this.hitDim, this.graphData.labels, (index) =>
+      this.onGraphChange(index),
     );
 
     // And finally the MC and interaction type toggles.

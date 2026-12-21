@@ -98,6 +98,16 @@ export const PARTICLE_CONFIG = {
   },
 };
 
+export const GRAPH_CONFIG = {
+  // Used when a node or edge has no colour of its own.
+  nodeColour: "gray",
+  edgeColour: "gray",
+  nodeSize: 1.5,
+  edgeOpacity: 0.7,
+  // Above this many nodes, use simpler shapes for them.
+  detailedNodeLimit: 5000,
+};
+
 export const MARKER_CONFIG = {
   point: {
     size: 1.5,

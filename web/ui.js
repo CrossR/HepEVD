@@ -161,6 +161,43 @@ export function populateMarkerToggle(
 }
 
 /**
+ * Populates the toggle buttons for graphs, one per graph, which are all on to
+ * start with.
+ *
+ * @param {string} hitDim - The view, "2D" or "3D".
+ * @param {string[]} labels - The name of each graph.
+ * @param {function} onClick - Called with the graph's index when a button is clicked.
+ */
+export function populateGraphToggle(hitDim, labels, onClick = (_) => {}) {
+  // Get the div to populate, and clear it to start.
+  const classDiv = document.getElementById(`graphs_${hitDim}`);
+  classDiv.innerHTML = "";
+
+  // If there is no graphs, don't bother.
+  if (labels.length < 1) {
+    classDiv.style.visibility = "hidden";
+    return;
+  }
+
+  labels.forEach((label, index) => {
+    const newButton = document.createElement("button");
+    newButton.classList.add(
+      "btn",
+      "btn-outline",
+      "btn-accent",
+      "btn-active",
+      "m-1",
+      "nohover",
+    );
+    newButton.innerText = label;
+    newButton.title = "Show or hide this graph";
+    newButton.id = `graphs_${hitDim}_${index}`;
+    newButton.addEventListener("click", () => onClick(index));
+    classDiv.appendChild(newButton);
+  });
+}
+
+/**
  * Enables a toggle button for MC hits in the class toggle section with the given hit type.
  * If there are no MC hits, the function does nothing.
  *

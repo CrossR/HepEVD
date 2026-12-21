@@ -86,6 +86,7 @@ const {
   particles,
   images,
   light,
+  graphs,
   detectorGeometry,
   stateInfo,
   config,
@@ -103,6 +104,7 @@ const threeDRenderer = new RenderState(
   detectorGeometry,
   stateInfo,
   light,
+  graphs,
 );
 const twoDRenderer = new RenderState(
   "2D",
@@ -114,6 +116,8 @@ const twoDRenderer = new RenderState(
   markers.filter((marker) => marker.position.dim === "2D"),
   detectorGeometry,
   stateInfo,
+  null,
+  graphs,
 );
 threeDRenderer.otherRenderer = twoDRenderer;
 twoDRenderer.otherRenderer = threeDRenderer;

@@ -75,6 +75,7 @@ export async function reloadDataForCurrentState(renderStates) {
     particles,
     images,
     light,
+    graphs,
     detectorGeometry,
     stateInfo,
     config,
@@ -89,6 +90,7 @@ export async function reloadDataForCurrentState(renderStates) {
       detectorGeometry,
       stateInfo,
       light,
+      graphs,
     );
   });
 
