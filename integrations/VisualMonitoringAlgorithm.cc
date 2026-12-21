@@ -70,7 +70,12 @@ VisualMonitoringAlgorithm::VisualMonitoringAlgorithm()
       m_showCurrentClusters(false), m_showCurrentPfos(false), m_showCurrentVertices(false), m_displayEvent(true),
       m_showDetector(false), m_detectorView("xz"), m_showOnlyAvailable(false), m_showAssociatedTracks(false),
       m_hitColors("iterate"), m_thresholdEnergy(-1.f), m_transparencyThresholdE(-1.f), m_energyScaleThresholdE(1.f),
-      m_scalingFactor(1.f), m_showPfoVertices(true), m_showPfoHierarchy(true) {}
+      m_scalingFactor(1.f), m_showPfoVertices(true), m_showPfoHierarchy(true) {
+    // Without a destructor to clean up in (that would need a header change), make sure that
+    // an algorithm never inherits the list names of an old one that lived at the same address.
+    std::lock_guard<std::mutex> lock(opHitListNamesMutex);
+    opHitListNamesMap.erase(this);
+}
 
 //------------------------------------------------------------------------------------------------------------------------------------------
 
