@@ -7,6 +7,8 @@
 #ifndef HEP_EVD_PANDORA_HELPERS_H
 #define HEP_EVD_PANDORA_HELPERS_H
 
+#include <algorithm>
+#include <limits>
 #include <map>
 #include <string>
 
@@ -44,6 +46,7 @@ typedef std::unordered_map<const pandora::Cluster *, unsigned int> ClusterToSlic
 #include "base_helper.h"
 #include "geometry.h"
 #include "hits.h"
+#include "light.h"
 #include "particle.h"
 #include "server.h"
 #include "utils.h"
@@ -169,6 +172,68 @@ static HepEVD::Hits getHits(const pandora::CaloHitList *caloHits, std::string la
     }
 
     return hits;
+}
+
+// Convert optical hits (CaloHits of type OPTICAL) into a light response.
+//
+// Each hit is one response of one light detector: the detector is the hit's
+// cell (as a box around it, so rotated cells are drawn as the box that
+// contains them), the response is the hit's input energy (the PE), and the
+// time is the hit's time (us). Hits with the same cell are the same detector.
+//
+// Only responses within [minTime, maxTime) are kept, so the time range of the
+// UI isn't stretched by far away hits (i.e. outside the readout window).
+static LightResponse getLightResponse(const pandora::CaloHitList *opHits,
+                                      const double minTime = -std::numeric_limits<double>::max(),
+                                      const double maxTime = std::numeric_limits<double>::max()) {
+
+    LightResponse light;
+
+    for (const pandora::CaloHit *const pOpHit : *opHits) {
+        LightDetector detector;
+
+        try {
+            pandora::CartesianPointVector corners;
+            pOpHit->GetCellCorners(corners);
+
+            if (corners.empty())
+                throw pandora::StatusCodeException(pandora::STATUS_CODE_FAILURE);
+
+            auto low = corners.front(), high = corners.front();
+            for (const auto &corner : corners) {
+                low = pandora::CartesianVector(std::min(low.GetX(), corner.GetX()), std::min(low.GetY(), corner.GetY()),
+                                               std::min(low.GetZ(), corner.GetZ()));
+                high =
+                    pandora::CartesianVector(std::max(high.GetX(), corner.GetX()), std::max(high.GetY(), corner.GetY()),
+                                             std::max(high.GetZ(), corner.GetZ()));
+            }
+
+            detector = {0.5 * (low.GetX() + high.GetX()), 0.5 * (low.GetY() + high.GetY()),
+                        0.5 * (low.GetZ() + high.GetZ()), high.GetX() - low.GetX(),
+                        high.GetY() - low.GetY(),         high.GetZ() - low.GetZ()};
+        } catch (const pandora::StatusCodeException &) {
+            // No usable cell, so show the detector as a unit box at its position.
+            const auto pos = pOpHit->GetPositionVector();
+            detector = {pos.GetX(), pos.GetY(), pos.GetZ(), 1.0, 1.0, 1.0};
+        }
+
+        const double time = pOpHit->GetTime();
+        if (time < minTime || time >= maxTime)
+            continue;
+
+        light.addSample(detector, time, pOpHit->GetInputEnergy());
+    }
+
+    return light;
+}
+
+// Add the given optical hits to the server, as light detector responses.
+static void addOpHits(const pandora::CaloHitList *opHits, const double minTime = -std::numeric_limits<double>::max(),
+                      const double maxTime = std::numeric_limits<double>::max()) {
+    if (!isServerInitialised())
+        return;
+
+    addLight(getLightResponse(opHits, minTime, maxTime));
 }
 
 // Add the given CaloHits to the server.
