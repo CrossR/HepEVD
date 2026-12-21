@@ -19,6 +19,7 @@
 #include "include/global.hpp"
 #include "include/hits.hpp"
 #include "include/images.hpp"
+#include "include/light.hpp"
 #include "include/markers.hpp"
 #include "include/particles.hpp"
 
@@ -89,6 +90,8 @@ std::string current_state_json() {
     j["particles"] = state->m_particles;
     j["markers"] = state->m_markers;
     j["images"] = state->m_images;
+    if (!state->m_light.empty())
+        j["light"] = state->m_light;
     return j.dump();
 }
 
@@ -200,6 +203,13 @@ NB_MODULE(_hepevd_impl, m) {
 
     // Testing / debugging only.
     m.def("_current_state", &current_state_json, "The current state as a JSON string. For tests / debugging.");
+
+    // Light detectors
+    m.def("add_light_detectors", &HepEVD_py::add_light_detectors,
+          "Add light detectors. See HepEVD.add_light_detectors.", nb::arg("detectors"),
+          nb::sig("def add_light_detectors(detectors: " HEP_EVD_TABLE ") -> None"));
+    m.def("add_light", &HepEVD_py::add_light, "Add light detector responses. See HepEVD.add_light.",
+          nb::arg("responses"), nb::sig("def add_light(responses: " HEP_EVD_TABLE ") -> None"));
 
     // Images
     m.def("add_image", &HepEVD_py::add_image, "Add a 2D image. See HepEVD.add_image.", nb::arg("image"),

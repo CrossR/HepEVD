@@ -394,6 +394,48 @@ def add_image(image: ArrayLike, label: str = "") -> None:
     _impl.add_image(_convert.to_array(image), label)
 
 
+def add_light_detectors(detectors: ArrayLike, columns: Optional[Mapping[str, str]] = None) -> None:
+    """Add light detectors (PMTs, SiPMs etc.) to the current state, as boxes.
+
+    Detectors are drawn even if they never saw any light, so you can see where
+    they all are. Detectors that have responses (see add_light) are added
+    automatically, so this is only needed to also show the quiet ones.
+
+    Args:
+        detectors: Either an array-like of (x, y, z, x_width, y_width, z_width)
+            rows, or a table with named columns: x, y, z, x_width (or dx),
+            y_width, z_width. Positions are the box centres.
+        columns: For tables, which column to use for each of x, y, z, x_width,
+            y_width and z_width, e.g. {"x_width": "size_x"}.
+    """
+    _impl.add_light_detectors(_convert.light_table(detectors, False, columns))
+
+
+def add_light(responses: ArrayLike, columns: Optional[Mapping[str, str]] = None) -> None:
+    """Add light detector responses to the current state.
+
+    Each response is a time and an amount of light (PE) seen by one detector.
+    The UI shows the whole event, then lets you step or play through it in
+    time bins. Detectors are boxes, and any with the same box (position and
+    widths) are the same detector, so a detector with many responses just
+    has many rows.
+
+    Args:
+        responses: Either an array-like of (x, y, z, x_width, y_width,
+            z_width, time, pe) rows, or a table with named columns: x, y, z,
+            x_width (or dx), y_width, z_width, time (or t), pe (or npe).
+            Positions are the box centres. The time unit is up to you (the
+            UI shows it as given), but microseconds are usual.
+        columns: For tables, which column to use for each of those names,
+            e.g. {"pe": "n_photons"}.
+
+    Examples:
+        >>> HepEVD.add_light(np.array([[0, 10, 20, 5, 5, 5, 1.5, 12.0]]))
+        >>> HepEVD.add_light(df, columns={"pe": "n_photons"})
+    """
+    _impl.add_light(_convert.light_table(responses, True, columns))
+
+
 # Fill in the shared parts of the docstrings.
 for _function, _mc in ((add_hits, False), (add_mc, True)):
     _fill_docs(

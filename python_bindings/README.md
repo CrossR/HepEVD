@@ -158,6 +158,27 @@ HepEVD.add_image(adc_values, "Collection plane")
 HepEVD.set_mc_string("\\nu_e \\rightarrow e^- + p")
 ```
 
+## Light detectors
+
+Light detectors (PMTs, SiPMs, ...) are boxes with a response over time. Each
+row is one response of one detector: where it is, and when and how much light
+(PE) it saw. Detectors with the same box are the same detector.
+
+```python
+# (x, y, z, x_width, y_width, z_width, time, pe), boxes centered on (x, y, z).
+HepEVD.add_light(responses)
+
+# Or a table with named columns (x, y, z, x_width, y_width, z_width, time, pe).
+HepEVD.add_light(df, columns={"pe": "n_photons"})
+
+# Show the quiet detectors too, so you can see where they all are.
+HepEVD.add_light_detectors(all_detectors)  # (x, y, z, x_width, y_width, z_width)
+```
+
+The 3D view shows the whole event by default (the light summed over time). A
+bar at the bottom lets you step or play through time bins, change the bin
+width, and switch between a log and linear colour scale.
+
 ## Geometry
 
 ```python

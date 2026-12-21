@@ -20,6 +20,8 @@ from ._api import (
     add_hit_properties,
     add_hits,
     add_image,
+    add_light,
+    add_light_detectors,
     add_markers,
     add_mc,
     add_particles,
@@ -66,6 +68,8 @@ __all__ = [
     "make_particles",
     "add_markers",
     "add_image",
+    "add_light",
+    "add_light_detectors",
     "set_mc_string",
     # States and the server
     "save_state",

@@ -89,6 +89,10 @@ nanobind_add_module(
     src/include/images.hpp
     src/images.cpp
 
+    # ... Light detector related code
+    src/include/light.hpp
+    src/light.cpp
+
     # Finally, the actual HepEVD Python Bindings
     src/HepEVD.cpp
 )

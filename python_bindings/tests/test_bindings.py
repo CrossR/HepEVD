@@ -286,6 +286,61 @@ def test_images():
         HepEVD.add_image(np.ones((2, 2, 3)))
 
 
+def test_light_from_rows_and_columns():
+    # Two responses of one detector, and one of another.
+    rows = [[0, 10, 20, 4, 5, 6, 1.5, 12.0], [0, 10, 20, 4, 5, 6, 3.0, 2.0], [50, 10, 20, 4, 5, 6, 1.5, 7.0]]
+    HepEVD.add_light(rows)
+    light = state()["light"]
+    assert light["detectors"]["x"] == [0, 50]
+    assert [light["detectors"][k] for k in ("xWidth", "yWidth", "zWidth")] == [[4, 4], [5, 5], [6, 6]]
+    assert light["samples"] == {"detector": [0, 0, 1], "time": [1.5, 3.0, 1.5], "pe": [12.0, 2.0, 7.0]}
+
+    # The same, as numpy and as columns, adds to the same detectors.
+    HepEVD.add_light(np.array(rows[:1]))
+    columns = {name: [value] for name, value in zip(["x", "y", "z", "dx", "dy", "dz", "t", "npe"], rows[2])}
+    HepEVD.add_light(columns)
+    light = state()["light"]
+    assert len(light["detectors"]["x"]) == 2
+    assert light["samples"]["detector"] == [0, 0, 1, 0, 1]
+
+    # Named columns can be remapped.
+    other = {name: [value] for name, value in zip(["x", "y", "z", "x_width", "y_width", "z_width", "t", "n"], rows[0])}
+    HepEVD.add_light(other, columns={"pe": "n"})
+    assert len(state()["light"]["samples"]["pe"]) == 6
+
+    with pytest.raises(KeyError, match="'pe'"):
+        HepEVD.add_light({k: [1] for k in ["x", "y", "z", "dx", "dy", "dz", "t"]})
+
+
+def test_light_detectors_without_responses():
+    HepEVD.add_light_detectors([[1, 2, 3, 4, 5, 6], [7, 8, 9, 4, 5, 6]])
+    HepEVD.add_light([[1, 2, 3, 4, 5, 6, 2.0, 3.0]])
+    light = state()["light"]
+    assert light["detectors"]["x"] == [1, 7]
+    assert light["samples"]["detector"] == [0]
+
+    with pytest.raises(RuntimeError, match="6 columns"):
+        HepEVD.add_light_detectors([[1, 2, 3]])
+    with pytest.raises(RuntimeError, match="8 columns"):
+        HepEVD.add_light([[1, 2, 3, 4, 5, 6]])
+
+
+def test_light_skips_responses_it_cannot_draw():
+    HepEVD.add_light([[0, 0, 0, 1, 1, 1, float("nan"), 1.0], [0, 0, 0, 1, 1, 1, 1.0, 1.0]])
+    assert state()["light"]["samples"]["time"] == [1.0]
+    HepEVD.clear_state()
+    assert "light" not in state()
+
+
+def test_light_from_dataframe():
+    pd = pytest.importorskip("pandas")
+    df = pd.DataFrame(
+        {"X": [0, 0], "Y": [1, 1], "Z": [2, 2], "dx": [3, 3], "dy": [3, 3], "dz": [3, 3], "time": [5, 9], "PE": [1.0, 4.0]}
+    )
+    HepEVD.add_light(df)
+    assert state()["light"]["samples"]["pe"] == [1.0, 4.0]
+
+
 def test_geometry():
     assert "sbnd" in HepEVD.list_detectors()
 

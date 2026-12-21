@@ -31,6 +31,18 @@ COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "view": ("view", "hit_type", "hittype"),
 }
 
+# The same, for the columns of light detector tables.
+LIGHT_ALIASES: dict[str, tuple[str, ...]] = {
+    "x": ("x",),
+    "y": ("y",),
+    "z": ("z",),
+    "x_width": ("x_width", "xwidth", "width_x", "dx"),
+    "y_width": ("y_width", "ywidth", "width_y", "dy"),
+    "z_width": ("z_width", "zwidth", "width_z", "dz"),
+    "time": ("time", "t"),
+    "pe": ("pe", "npe", "response", "photoelectrons"),
+}
+
 # Strings accepted in the dim / view columns, as well as the enum values or ints.
 _DIM_NAMES = {
     "3D": _impl.HitDimension.THREE_D,
@@ -242,7 +254,11 @@ def _enum_column(values: Any, names: dict, enum_name: str) -> Any:
 
 
 def _find_column(
-    available: dict[str, Any], canonical: str, columns: Optional[Mapping[str, str]], required: bool
+    available: dict[str, Any],
+    canonical: str,
+    columns: Optional[Mapping[str, str]],
+    required: bool,
+    aliases: Mapping[str, tuple[str, ...]] = COLUMN_ALIASES,
 ) -> Optional[str]:
     if columns and canonical in columns:
         name = columns[canonical]
@@ -251,7 +267,7 @@ def _find_column(
         return name
 
     lower = {name.lower(): name for name in available}
-    for alias in COLUMN_ALIASES[canonical]:
+    for alias in aliases[canonical]:
         if alias in lower:
             return lower[alias]
 
@@ -376,3 +392,31 @@ def hit_table(
 
     props, categoric_names = properties_dict(properties, categoric)
     return hits, props, categoric_names
+
+
+def light_table(light: Any, responses: bool, columns: Optional[Mapping[str, str]] = None) -> Any:
+    """Turn light detectors (or their responses) into the table rows the core reads.
+
+    The rows are (x, y, z, x_width, y_width, z_width), then (time, pe) for responses.
+    Tables are read by column name (see LIGHT_ALIASES), anything else is
+    passed to the core as rows.
+    """
+    if not is_table(light):
+        return to_array(light)
+
+    np = _numpy()
+    available = columns_of(light)
+    wanted = list(LIGHT_ALIASES) if responses else ["x", "y", "z", "x_width", "y_width", "z_width"]
+
+    def find(canonical: str) -> str:
+        name = _find_column(available, canonical, columns, required=False, aliases=LIGHT_ALIASES)
+        if name is None:
+            raise KeyError(
+                f"HepEVD: No '{canonical}' column found in the table (columns are: {', '.join(available)}). "
+                f"Pass columns={{'{canonical}': '<column name>'}} to say which column to use."
+            )
+        return name
+
+    data = [to_numpy(available[find(name)]).astype(np.float64) for name in wanted]
+
+    return np.ascontiguousarray(np.column_stack(data), dtype=np.float64)

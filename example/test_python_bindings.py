@@ -1,3 +1,4 @@
+import math
 import random
 import numpy as np
 
@@ -177,6 +178,38 @@ def main() -> None:
         particles.append(particle_hits)
 
     # We will add them a bit later, so for now lets move on to the next step.
+
+    # Light detectors (PMTs, SiPMs etc.) are boxes, with a response over time.
+    # Each response is one row: the detector's box, then when (time) and how
+    # much light (PE) it saw:
+    # [x, y, z, dx, dy, dz, time, pe]
+    #
+    # Detectors are found from their box, so a detector with many responses
+    # just has many rows. In the UI, the 3D view shows the whole event by
+    # default, and has a bar to step or play through time bins.
+    #
+    # Here, a flash of light moves across a grid of detectors on each wall.
+    detectors = [
+        [wall, -450 + row * 180, 200 + column * 300, 4, 30, 60]
+        for row in range(6)
+        for column in range(4)
+        for wall in (-365, 365)
+    ]
+
+    responses = []
+    for detector in detectors:
+        distance = math.hypot(detector[1], detector[2] - 650)
+        if distance > 700:
+            continue
+
+        for sample in range(8):
+            time = 50 + distance / 10 + sample * 20
+            pe = 1000 * math.exp(-distance / 200) * math.exp(-sample * 0.5)
+            responses.append([*detector, time, pe])
+
+    # Detectors that saw no light are only shown if they are added too.
+    HepEVD.add_light_detectors(detectors)
+    HepEVD.add_light(responses)
 
     # We can now add some markers:
     #  - a 2D / 3D Point
