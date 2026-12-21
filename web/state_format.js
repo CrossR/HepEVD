@@ -110,7 +110,7 @@ export function decodeParticleTable(table) {
  * objects the web UI uses.
  *
  * @param {Object} state - The state, as sent by the server.
- * @returns {Object} { name, mcTruth, hits, mcHits, particles, markers, images }
+ * @returns {Object} { name, mcTruth, hits, mcHits, particles, markers, images, light }
  */
 export function decodeState(state) {
   return {
@@ -121,5 +121,6 @@ export function decodeState(state) {
     particles: decodeParticleTable(state.particles),
     markers: state.markers ?? [],
     images: state.images ?? [],
+    light: state.light ?? null,
   };
 }

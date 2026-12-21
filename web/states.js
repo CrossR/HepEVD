@@ -74,6 +74,7 @@ export async function reloadDataForCurrentState(renderStates) {
     markers,
     particles,
     images,
+    light,
     detectorGeometry,
     stateInfo,
     config,
@@ -87,6 +88,7 @@ export async function reloadDataForCurrentState(renderStates) {
       markers.filter((marker) => marker.position.dim === state.hitDim),
       detectorGeometry,
       stateInfo,
+      light,
     );
   });
 

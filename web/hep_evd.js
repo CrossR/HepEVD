@@ -85,6 +85,7 @@ const {
   markers,
   particles,
   images,
+  light,
   detectorGeometry,
   stateInfo,
   config,
@@ -101,6 +102,7 @@ const threeDRenderer = new RenderState(
   markers.filter((marker) => marker.position.dim === "3D"),
   detectorGeometry,
   stateInfo,
+  light,
 );
 const twoDRenderer = new RenderState(
   "2D",

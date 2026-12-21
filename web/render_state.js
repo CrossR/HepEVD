@@ -12,6 +12,9 @@ import { getMCColouring } from "./helpers.js";
 import { HitDataState } from "./hit_data_state.js";
 import { HitTypeState } from "./hit_type_state.js";
 import { drawHits, drawParticles } from "./hits.js";
+import { LightDrawing } from "./light.js";
+import { bindLightControls, showLightControls } from "./light_ui.js";
+import { LightState } from "./light_state.js";
 import { MarkerDataState } from "./marker_data_state.js";
 import { drawLines, drawPoints, drawRingMarker } from "./markers.js";
 import { MCDataState } from "./mc_data_state.js";
@@ -45,6 +48,7 @@ export class RenderState {
     markers,
     geometry,
     stateInfo,
+    light = null,
   ) {
     // Basic, crucial information...
     this.name = name;
@@ -68,18 +72,28 @@ export class RenderState {
     this.hitGroup = getGroup();
     this.mcHitGroup = getGroup();
     this.markerGroup = getGroup();
+    this.lightGroup = getGroup();
 
     // Initial setup of the groups...
     this.mcHitGroup.visible = false;
 
     // Setup the data...
-    this.updateData(particles, hits, mcHits, markers, geometry, stateInfo);
+    this.updateData(
+      particles,
+      hits,
+      mcHits,
+      markers,
+      geometry,
+      stateInfo,
+      light,
+    );
 
     // Add all the groups...
     this.scene.add(this.detGeoGroup);
     this.scene.add(this.hitGroup);
     this.scene.add(this.mcHitGroup);
     this.scene.add(this.markerGroup);
+    this.scene.add(this.lightGroup);
 
     // Finally, store a reference to the other renderer.
     // If this renderer turns on, we need to turn the other off.
@@ -120,8 +134,17 @@ export class RenderState {
       this.detGeoGroup.children.length +
       this.hitGroup.children.length +
       this.mcHitGroup.children.length +
-      this.markerGroup.children.length
+      this.markerGroup.children.length +
+      this.lightGroup.children.length
     );
+  }
+
+  /**
+   * Whether there are any light detectors to show. Only the 3D view has them.
+   * @returns {boolean} Whether there are light detectors.
+   */
+  get hasLight() {
+    return !!this.lightData;
   }
 
   /**
@@ -148,11 +171,27 @@ export class RenderState {
    * @param {Array} markers - The markers to render.
    * @param {Object} geometry - The detector geometry to render.
    * @param {Object} stateInfo - High level state information.
+   * @param {Object} light - The light detectors and their responses, if any.
    */
-  updateData(particles, hits, mcHits, markers, geometry, stateInfo) {
+  updateData(
+    particles,
+    hits,
+    mcHits,
+    markers,
+    geometry,
+    stateInfo,
+    light = null,
+  ) {
     // Data Setup, first the top level static arrays...
     this.detectorGeometry = geometry;
     this.stateInfo = stateInfo;
+
+    // The light detectors are only drawn in 3D.
+    this.lightData =
+      this.hitDim === "3D" && light && light.detectors.x.length > 0
+        ? new LightState(light)
+        : null;
+    this.lightDrawing = undefined;
 
     // Filter the particles to only those that have hits in the current
     // dimension.
@@ -183,6 +222,11 @@ export class RenderState {
     // a single hit here, and then render that out.
     const nothingButMC =
       filteredParticles.length === 0 && hits.length === 0 && mcHits.length > 0;
+    const nothingButLight =
+      filteredParticles.length === 0 &&
+      hits.length === 0 &&
+      mcHits.length === 0 &&
+      this.hasLight;
 
     if (nothingButMC) {
       // If there is zero "real" hits to render, but there are MC hits,
@@ -194,6 +238,16 @@ export class RenderState {
       };
 
       hits = [hit];
+    } else if (nothingButLight) {
+      // Similarly, if all there is is light, fake a single hit far away, so
+      // the view is set up as it is for any other event.
+      hits = [
+        {
+          id: "light_placeholder",
+          position: { x: 1e6, y: 0, z: 0, dim: "3D", hitType: "GENERAL" },
+          energy: 0,
+        },
+      ];
     }
 
     // These store the actual hits/markers etc that are in use.
@@ -362,6 +416,20 @@ export class RenderState {
   }
 
   /**
+   * Renders the light detectors for the current state, if there are any.
+   */
+  renderLight() {
+    this.disposeGroup(this.lightGroup);
+    this.lightDrawing = this.lightData
+      ? new LightDrawing(this.lightGroup, this.lightData)
+      : undefined;
+
+    this.lightGroup.matrixAutoUpdate = false;
+    this.lightGroup.matrixWorldAutoUpdate = false;
+    this.triggerEvent("change");
+  }
+
+  /**
    * Renders the current markers for the state.
    * Clears the hit group and then draws the hits with the active hit colours.
    */
@@ -509,9 +577,14 @@ export class RenderState {
 
       // Clear out anything left over from a previous state, so it can't be
       // shown, along with that state's particle menu.
-      [this.hitGroup, this.mcHitGroup, this.markerGroup].forEach((group) =>
-        this.disposeGroup(group),
-      );
+      [
+        this.hitGroup,
+        this.mcHitGroup,
+        this.markerGroup,
+        this.lightGroup,
+      ].forEach((group) => this.disposeGroup(group));
+      this.lightDrawing = undefined;
+      if (this.hitDim === "3D") bindLightControls(this);
       setupParticleMenu(this);
       this.triggerEvent("change");
 
@@ -522,6 +595,8 @@ export class RenderState {
 
     this.renderGeometry();
     this.renderEvent();
+    this.renderLight();
+    if (this.hitDim === "3D") bindLightControls(this);
 
     // Fill in any dropdown entries, or hit class toggles.
     populateDropdown(this.hitDim, this.hitData.props, (prop) =>
@@ -587,6 +662,9 @@ export class RenderState {
       this.otherRenderer.hitDim === renderTarget;
     this.otherRenderer.controls.enabled =
       this.otherRenderer.hitDim === renderTarget;
+
+    // The light controls belong to the 3D view, so follow it.
+    showLightControls(this.hitDim === "3D" ? this : this.otherRenderer);
 
     this.triggerEvent("change");
     updateUI(renderTarget, this.stateInfo.mcTruth);

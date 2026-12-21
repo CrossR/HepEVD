@@ -162,6 +162,7 @@ function toEventData(rawState, detectorGeometry, config, stateInfo) {
     markers: state.markers,
     particles: state.particles,
     images: state.images,
+    light: state.light,
     detectorGeometry: detectorGeometry,
     stateInfo: stateInfo ?? { name: state.name, mcTruth: state.mcTruth },
     config: config ?? {},
