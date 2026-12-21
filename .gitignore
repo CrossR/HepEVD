@@ -49,6 +49,8 @@ example/debugging
 .venv
 
 # Python bindings
+__pycache__/
+*.pyc
 *.egg-info/
 python_bindings/build/
 python_bindings/dist/
