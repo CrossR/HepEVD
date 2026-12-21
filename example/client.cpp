@@ -1,6 +1,7 @@
 #include "hep_evd.h"
 
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <map>
 #include <random>
@@ -90,6 +91,27 @@ int main(void) {
     point.setDim(TWO_D);
     Markers markers({ring, point});
 
+    // Some light detectors, on the two walls of the detector, with a flash of
+    // light that moves across them and fades away. Each response is a time (us)
+    // and a size (PE), and detectors that saw nothing are still drawn.
+    LightResponse light;
+    for (int row = 0; row < 6; ++row) {
+        for (int column = 0; column < 4; ++column) {
+            for (const double wall : {-365.0, 365.0}) {
+                const LightDetector detector{wall, -450.0 + row * 180.0, 200.0 + column * 300.0, 4.0, 30.0, 60.0};
+                const double distance = std::hypot(detector.y - 0.0, detector.z - 650.0);
+
+                light.addDetector(detector);
+                if (distance > 700.0)
+                    continue;
+
+                for (int sample = 0; sample < 8; ++sample)
+                    light.addSample(detector, 50.0 + distance / 10.0 + sample * 20.0,
+                                    1000.0 * std::exp(-distance / 200.0) * std::exp(-sample * 0.5));
+            }
+        }
+    }
+
     // Now, lets POST this data to the server.
     if (!postData("/hits", hits)) {
         std::cout << "Error posting hits" << std::endl;
@@ -105,6 +127,10 @@ int main(void) {
     }
     if (!postData("/markers", markers)) {
         std::cout << "Error posting markers" << std::endl;
+        return 1;
+    }
+    if (!postData("/light", light)) {
+        std::cout << "Error posting light" << std::endl;
         return 1;
     }
 
