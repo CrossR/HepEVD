@@ -20,10 +20,6 @@ const MIN_WIDTH = 0.1;
 // of that spread wide, so they can be seen at all.
 const AUTO_MIN_FRACTION = 0.015;
 
-// The range of the user size multiplier.
-export const LIGHT_SIZE_MIN = 0.25;
-export const LIGHT_SIZE_MAX = 10;
-
 export const DEFAULT_BOX_OPACITY = 0.75;
 
 export class LightDrawing {
@@ -36,14 +32,14 @@ export class LightDrawing {
     const count = lightState.count;
 
     // The outlines: every box's edges, in one set of line segments.
-    this.unitEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1))
-      .attributes.position.array;
+    this.unitEdges = new THREE.EdgesGeometry(
+      new THREE.BoxGeometry(1, 1, 1),
+    ).attributes.position.array;
     this.positions = new Float32Array(count * this.unitEdges.length);
     this.matrices = new Float32Array(count * 16);
 
     // The smallest a box is drawn, from the spread of the detectors.
     this.autoMinWidth = LightDrawing.autoMinWidth(lightState.detectors);
-    this.sizeScale = 1;
     this.minFraction = 0;
     this.build();
 
@@ -103,8 +99,8 @@ export class LightDrawing {
   }
 
   /**
-   * Fill the outline positions and box matrices from the detector sizes, the
-   * minimum size and the size multiplier.
+   * Fill the outline positions and box matrices from the detector sizes (and
+   * the minimum size).
    */
   build() {
     const { x, y, z, xWidth, yWidth, zWidth } = this.state.detectors;
@@ -113,9 +109,9 @@ export class LightDrawing {
     const matrix = new THREE.Matrix4();
 
     for (let i = 0; i < this.state.count; i++) {
-      const sx = Math.max(xWidth[i], min) * this.sizeScale;
-      const sy = Math.max(yWidth[i], min) * this.sizeScale;
-      const sz = Math.max(zWidth[i], min) * this.sizeScale;
+      const sx = Math.max(xWidth[i], min);
+      const sy = Math.max(yWidth[i], min);
+      const sz = Math.max(zWidth[i], min);
 
       for (let v = 0; v < perBox; v += 3) {
         this.positions[i * perBox + v] = x[i] + this.unitEdges[v] * sx;
@@ -129,33 +125,11 @@ export class LightDrawing {
   }
 
   /**
-   * Draw the boxes bigger or smaller than their natural (or minimum) size.
-   *
-   * @param {number} scale - The size multiplier (1 is as is).
-   */
-  setSizeScale(scale) {
-    if (!(scale > 0) || !Number.isFinite(scale)) return;
-
-    this.sizeScale = scale;
-    this.build();
-    this.outline.geometry.attributes.position.needsUpdate = true;
-    this.update();
-  }
-
-  /**
    * Show or hide the outlines of every detector (not just those with light).
    * @param {boolean} show
    */
   setOutlineVisible(show) {
     this.outline.visible = show;
-  }
-
-  /**
-   * Show or hide the filled boxes of the detectors with light.
-   * @param {boolean} show
-   */
-  setBoxesVisible(show) {
-    this.boxes.visible = show;
   }
 
   /**

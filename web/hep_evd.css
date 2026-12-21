@@ -194,8 +194,11 @@ button.visited {
 }
 
 .light_label {
-  min-width: 13em;
+  width: 19em;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .light_gradient {
@@ -205,8 +208,10 @@ button.visited {
   border-radius: 0.35em;
 }
 
+/* A fixed size panel, so that nothing moves while a slider is dragged: every
+   row is a label, then a control column of one fixed width. */
 .light_panel {
-  width: max-content;
+  width: 22em;
   display: flex;
   flex-direction: column;
   gap: 0.4em;
@@ -218,7 +223,22 @@ button.visited {
 }
 
 .light_setting {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  align-items: center;
+}
+
+.light_control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5em;
+}
+
+.light_value {
+  width: 3em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .light_setting input,
@@ -227,8 +247,16 @@ button.visited {
   color: #262626;
 }
 
-.light_setting input {
+.light_setting input[type="number"] {
   width: 6em;
+}
+
+.light_setting input[type="range"] {
+  width: 7em;
+}
+
+.light_setting select {
+  width: 10em;
 }
 
 .light_note {
